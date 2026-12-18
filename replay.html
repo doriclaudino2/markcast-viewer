@@ -91,7 +91,8 @@ const stepPage = n => A.find(x => x.type === 'page' && x.step === n);
 const target = e => { const p = e.opens_step != null && stepPage(e.opens_step); return p ? '  → opened screen ' + p.step + ': ' + (p.title || p.url) : ''; };
 const what = e => e.type === 'click' ? 'Click ' + e.kind + ' "' + e.label + '"' + (HOW[e.how] || '') + target(e) : e.type === 'page' ? 'Page: ' + (e.title || e.url) : e.type === 'print' ? 'Print @' + e.print : 'Paused';
 const xy = e => e.position ? 'x ' + e.position.page_px.x + ', y ' + e.position.page_px.y : '';
-const more = e => e.type === 'click' ? [e.href && '→ ' + e.href, xy(e), e.selector].filter(Boolean).join(' · ')
+const when = e => new Date(e.at).toLocaleString() + ' · rec ' + fmt(e.t_ms);
+const more = e => e.type === 'click' ? [e.position && 'click at ' + xy(e), e.href && '→ ' + e.href, e.selector].filter(Boolean).join(' · ')
   : e.type === 'page' ? [e.url, e.opened_by_step != null ? 'opened by click ' + e.opened_by_step : ({ url: 'address typed or changed by the page', switch: 'switched tab or window', first: 'first screen' })[e.how]].filter(Boolean).join(' · ') : '';
 const pname = n => D.prints.find(p => p.name === n)?.file;
 // Each step shows the newest picture: its own, or the one before it on the same screen.
@@ -108,7 +109,7 @@ $('h').textContent = (D.project || 'Session') + ' - ' + E.length + ' steps'; doc
 E.forEach(e => {
   const d = document.createElement('div'); d.className = 's'; d.innerHTML = '<b></b><small></small>';
   d.firstChild.textContent = (e.step != null ? e.step + '. ' : '') + fmt(e.t_ms) + '  (+' + sec(e.since_prev_ms) + ')  ' + what(e); d.title = new Date(e.at).toLocaleString();
-  d.lastChild.textContent = [new Date(e.at).toLocaleTimeString(), more(e)].filter(Boolean).join(' · ') + (e.area && e.area.list.length > 1 ? ' · ' + e.area.list.length + ' clicks in this area' : '');
+  d.lastChild.textContent = [e.type === 'click' ? when(e) : new Date(e.at).toLocaleTimeString(), more(e)].filter(Boolean).join(' · ') + (e.area && e.area.list.length > 1 ? ' · ' + e.area.list.length + ' clicks in this area' : '');
   d.onclick = () => seek(e.t_ms); e.row = d; $('list').append(d);
 });
 // ---- recording lanes ----
@@ -145,7 +146,7 @@ function marks(e) {
   }
   for (const c of cs) {
     const d = document.createElement('div'); d.className = 'mk' + (c === e ? ' now' : ' old'); d.style.left = c.position.relative.x * 100 + '%'; d.style.top = c.position.relative.y * 100 + '%';
-    if (c === e || !$('all').checked) { const b = document.createElement('b'); b.textContent = xy(c) + ' · ' + sec(c.t_ms); d.append(b); } m.append(d);
+    if (c === e || !$('all').checked) { const b = document.createElement('b'); b.textContent = 'click at ' + xy(c) + ' · ' + new Date(c.at).toLocaleTimeString() + ' · rec ' + fmt(c.t_ms); d.append(b); } m.append(d);
   }
 }
 $('all').onchange = () => { cur = -2; show(); };
