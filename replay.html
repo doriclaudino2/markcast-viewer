@@ -1,234 +1,42 @@
-<!DOCTYPE html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>Markcast replay</title>
-<!-- Plays a Markcast session. Data comes from an embedded window.MARKCAST (the .zip) or from the folder URL after # (a shared link). -->
+<!DOCTYPE html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>Markcast session</title>
+<!-- Shows a Markcast session as a flow of screens; Play opens it as a video. Data comes from an embedded window.MARKCAST (the .zip),
+     from the editor (#embed), or from the folder URL after # (a shared link). -->
 <style>
-body{margin:0;font:14px system-ui,sans-serif;background:#141816;color:#eee;display:grid;grid-template:auto minmax(0,1fr) auto/minmax(0,1fr) 340px;height:100vh;overflow:hidden}
-header{grid-column:1/3;padding:10px 14px;background:#1d2421;display:flex;gap:10px;align-items:center}h1{font-size:16px;margin:0 auto 0 0}
-button,select{background:#3b4641;color:#fff;border:0;border-radius:6px;padding:7px 12px;font:inherit;cursor:pointer}label{display:flex;gap:6px;align-items:center;font-size:13px;color:#cdd}#time{font-variant-numeric:tabular-nums;min-width:120px;text-align:right}
-#stage{position:relative;display:flex;align-items:center;justify-content:center;overflow:hidden;padding:12px}#wrap{position:relative;max-width:100%;max-height:100%}
-#img{display:block;max-width:100%;max-height:calc(100vh - 290px);border-radius:6px;box-shadow:0 2px 14px #0008}#none{color:#9aa;padding:40px;text-align:center}
-#marks{position:absolute;inset:0;pointer-events:none}
-.mk{position:absolute;width:14px;height:14px;margin:-7px 0 0 -7px;border:2px solid #ff3b30;background:#ff3b3033;box-shadow:0 0 0 2px #fff}.mk.now{animation:p .8s ease-out}
-.mk b{position:absolute;left:18px;top:-4px;white-space:nowrap;font:600 11px system-ui;background:#000c;color:#fff;padding:2px 5px;border-radius:4px}
-.area{position:absolute;border:2px dashed #ffb020;background:#ffb02014;border-radius:4px}.area b{position:absolute;right:-2px;top:-20px;font:600 11px system-ui;background:#ffb020;color:#111;padding:1px 6px;border-radius:4px;white-space:nowrap}
-.old{opacity:.45}@keyframes p{from{transform:scale(2.2);opacity:0}to{transform:scale(1);opacity:1}}
-#cap{position:absolute;left:12px;right:12px;bottom:12px;background:#000c;padding:8px 12px;border-radius:6px}
-aside{overflow:auto;background:#1a1f1d;border-left:1px solid #2c3431}.s{padding:8px 12px;border-bottom:1px solid #262d2a;cursor:pointer}.s small{color:#9aa;display:block;word-break:break-all}.s.on{background:#1f6f54}.s:hover{background:#26302c}
-footer{grid-column:1/3;padding:10px 14px 14px;background:#1d2421}.lbl{font-size:12px;color:#9aa;margin:8px 0 4px 58px;display:flex;justify-content:space-between}
-#bar,#wbar{position:relative;margin-left:58px;background:#2b3330;border-radius:6px;cursor:pointer}#bar{height:84px}#wbar{height:28px}
-#fill,#wfill{position:absolute;inset:0 auto 0 0;border-radius:6px}#fill{background:#1f6f5455}#wfill{background:#5ab0ff33}
-.lane{position:absolute;left:0;right:0;height:24px;pointer-events:none}.lane i{position:absolute;left:-56px;top:4px;font-size:11px;color:#9aa;font-style:normal}
-.scr{position:absolute;height:22px;top:3px;background:#5ab0ff33;border-left:3px solid #5ab0ff;border-radius:3px;font-size:11px;line-height:22px;padding-left:5px;overflow:hidden;white-space:nowrap;color:#cde;box-sizing:border-box}.scr.on{background:#5ab0ff66}
-.k{position:absolute;width:3px;margin-left:-1px;border-radius:2px}#bar .k{height:20px}#wbar .k{top:4px;bottom:4px}.k.click{background:#ff5a4f}.k.page{background:#5ab0ff}.k.print{background:#f2b632}.k.pause{background:#888}.k.start,.k.resume{background:#3ddc84;width:4px}.k.stop{background:#fff;width:4px}
-.gap{position:absolute;top:0;bottom:0;background:repeating-linear-gradient(45deg,#0000 0 6px,#fff1 6px 12px)}#links{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
-
-.axis{position:relative;height:16px;margin-left:58px;font:11px system-ui;color:#9aa;font-variant-numeric:tabular-nums}.axis span{position:absolute;transform:translateX(-50%);white-space:nowrap;top:2px}.axis span::before{content:'';position:absolute;left:50%;top:-4px;height:4px;border-left:1px solid #556}.axis span.first{transform:none}.axis span.first::before{left:0}.axis span.last{transform:translateX(-100%)}.axis span.last::before{left:auto;right:0}
-.aud{position:absolute;bottom:0;height:4px;background:#b388ff;border-radius:2px}#au{font-size:12px;color:#b388ff}
-#msg{grid-column:1/3;padding:40px;text-align:center;color:#ccc}
+*{box-sizing:border-box}body{margin:0;font:14px system-ui,sans-serif;color:#1d2421;background:#eef1f0;height:100vh;display:flex;flex-direction:column}
+header{display:flex;gap:10px;align-items:center;padding:10px 16px;background:#fff;border-bottom:1px solid #d9dfdc;flex-wrap:wrap}h1{font-size:16px;margin:0 auto 0 0}
+button{font:inherit;border-radius:8px;border:1px solid #c3ccc7;background:#fff;color:#1d2421;padding:7px 12px;cursor:pointer}button:hover{background:#f2f5f3}.main{background:#1f6f54;border-color:#1f6f54;color:#fff;font-weight:600}.main:hover{background:#185a44}
+#code{font:600 12px ui-monospace,monospace;padding:4px 8px;border-radius:6px;color:#fff}#from{color:#5b4bb5;font-size:12px}
+#flow{position:relative;flex:1;overflow:auto;display:flex;align-items:flex-start;gap:90px;padding:24px 28px}#links{position:absolute;left:0;top:0;pointer-events:none;overflow:visible}#links path{fill:none;stroke:#1f6f54;stroke-width:2.5}#links path.dash{stroke:#7b8781;stroke-dasharray:6 5}
+.card{position:relative;z-index:1;flex:none;width:320px;background:#fff;border:1px solid #c9d1cd;border-radius:12px;box-shadow:0 2px 10px #0001}
+.card header{display:grid;gap:2px;padding:12px 50px 12px 14px;border-bottom:1px solid #e3e8e5;background:none}.card header b{font-size:14px}.card header small{font-size:12px;color:#5a6661;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.card .how{color:#1f6f54}
+.card .play{position:absolute;right:10px;top:10px;width:32px;height:32px;padding:0;border-radius:50%;border:0;background:#1f6f54;color:#fff;font-size:12px}
+.card .thumb{display:block;width:100%;max-height:180px;object-fit:contain;background:#f4f6f5;border-bottom:1px solid #e3e8e5}
+.acts{list-style:none;margin:0;padding:6px 0;max-height:52vh;overflow:auto}.acts li{position:relative;display:grid;gap:1px;padding:7px 14px 7px 26px;font-size:12.5px;cursor:pointer;border-left:2px solid transparent}.acts li:hover{background:#f4f6f5}
+.acts li::before{content:'';position:absolute;left:11px;top:12px;width:8px;height:8px;border-radius:50%;background:#e02d2d}.acts li.print::before{background:#e0a400}.acts li.pause::before{background:#8a948f}.acts li.opens{background:#eaf5f0;border-left-color:#1f6f54}
+.acts b{font-weight:600}.acts small{color:#5a6661;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.acts .go{color:#1f6f54;font-weight:600}.acts time{color:#7b8781;font-size:11.5px;font-variant-numeric:tabular-nums}.acts .idle{color:#8a6d00;font-size:11.5px}
+/* video player */
+#player{position:fixed;inset:0;z-index:50;background:#0b0e0dee;display:grid;grid-template-rows:auto minmax(0,1fr) auto;color:#eee}#player[hidden]{display:none}
+#ptop{display:flex;align-items:center;gap:10px;padding:10px 16px}#ptitle{font-weight:600;margin-right:auto}#player button{background:#2b3330;border-color:#3b4641;color:#fff}#player button:hover{background:#3b4641}
+#stage{position:relative;display:flex;align-items:center;justify-content:center;padding:8px 16px;min-height:0}#wrap{position:relative;max-width:100%;max-height:100%}
+#img{display:block;max-width:100%;max-height:calc(100vh - 210px);border-radius:8px;box-shadow:0 6px 30px #000a;transition:opacity .25s}#noimg{color:#9aa;padding:60px}
+#marks{position:absolute;inset:0;pointer-events:none}.mk{position:absolute;width:16px;height:16px;margin:-8px 0 0 -8px;border:3px solid #ff3b30;border-radius:4px;box-shadow:0 0 0 2px #fff}.mk.old{opacity:.4}
+.mk.now::after{content:'';position:absolute;inset:-14px;border:3px solid #ff3b30;border-radius:50%;animation:ring .9s ease-out}@keyframes ring{from{transform:scale(.3);opacity:1}to{transform:scale(1.8);opacity:0}}
+.mk b{position:absolute;left:20px;top:-5px;white-space:nowrap;font:600 12px system-ui;background:#000c;color:#fff;padding:3px 7px;border-radius:5px}
+#cap{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);max-width:min(900px,90%);background:#000d;padding:9px 14px;border-radius:8px;text-align:center}#cap small{display:block;color:#aab;font-size:12px;margin-top:2px}
+#idle{position:absolute;left:50%;top:22px;transform:translateX(-50%);background:#f2b632;color:#111;font-weight:600;padding:8px 14px;border-radius:20px;box-shadow:0 4px 14px #0006}#idle[hidden]{display:none}
+#pbot{padding:10px 16px 16px;display:grid;gap:8px}#ctl{display:flex;align-items:center;gap:8px}#ctl label{display:flex;gap:6px;align-items:center;font-size:13px;color:#ccd}#ptime{margin-left:auto;font-variant-numeric:tabular-nums;font-size:13px;color:#ccd}
+#bar{position:relative;height:10px;background:#2b3330;border-radius:5px;cursor:pointer}#fill{position:absolute;inset:0 auto 0 0;background:#1f6f54;border-radius:5px}.k{position:absolute;top:-3px;width:3px;height:16px;margin-left:-1px;border-radius:2px;background:#ff5a4f}.k.page{background:#5ab0ff}.k.print{background:#f2b632}.k.pause{background:#888}
+#msg{margin:auto;padding:40px;color:#5a6661}
 </style>
-<header><h1 id="h">Markcast</h1><label><input type="checkbox" id="all" checked> All clicks on this screen</label><span id="code" hidden style="font:600 12px ui-monospace,monospace;padding:4px 8px;border-radius:6px"></span><a id="from" hidden target="_blank" rel="noopener" style="color:#b9a8ff;font-size:12px"></a><button id="edit" hidden title="Opens a copy in your Markcast extension. This link never changes.">Edit and continue</button><button id="copy" hidden>Copy link</button><button id="dl" hidden>Download .zip</button><span id="au" hidden>Audio</span><button id="play">Play</button><select id="speed"><option value="1">1x</option><option value="2">2x</option><option value="4">4x</option><option value="0">Skip waits</option></select><span id="time"></span></header>
-<section id="stage"><div id="wrap"><img id="img" alt=""><div id="marks"></div></div><div id="none" hidden>No picture for this step.</div><div id="cap"></div></section>
-<aside id="list"></aside>
-<footer><div class="lbl"><span>Recording time (pauses removed)</span><span id="rt"></span></div>
-<div id="bar"><div id="fill"></div><div class="lane" style="top:2px"><i>Screens</i></div><div class="lane" style="top:30px"><i>Clicks</i></div><div class="lane" style="top:58px"><i>Prints</i></div><svg id="links"></svg></div><div class="axis" id="rax"></div>
-<div class="lbl"><span>Real time (pauses shown striped)</span><span id="wt"></span></div><div id="wbar"><div id="wfill"></div></div><div class="axis" id="wax"></div></footer>
-<script>
-(async () => {
-const $ = i => document.getElementById(i);
-// ---- load ----
-let D = window.MARKCAST, BASE = '', FILES = null;
-// Inside the extension's editor: the session comes from the editor page.
-if (!D && location.hash === '#embed') { const m = await new Promise(ok => addEventListener('message', e => { if (e.source === parent && e.data?.markcast) ok(e.data); })); D = m.doc; FILES = m.files; window.__range = m.range || null; }
-if (!D) {
-  const [rawSrc, hq] = location.hash.slice(1).split('&h='), src = decodeURIComponent(rawSrc); window.__expect = hq || null;
-  if (!/^https:\/\//.test(src)) { document.body.innerHTML = '<div id="msg">Open this page from a Markcast share link.</div>'; return; }
-  BASE = src.replace(/\/?$/, '/');
-  try { D = await (await fetch(BASE + 'session.json')).json(); } catch { document.body.innerHTML = '<div id="msg">Could not load this session. The link may be wrong or expired.</div>'; return; }
-}
-// ---- copy link and download, for people who opened a shared link ----
-const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
-const crc32 = b => { let c = 0xffffffff; for (let i = 0; i < b.length; i++) c = CRC[(c ^ b[i]) & 255] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
-function makeZip(files) {
-  const enc = new TextEncoder(), d = new Date(), parts = [], dir = [];
-  const time = (d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() >> 1), date = ((d.getFullYear() - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate();
-  let off = 0;
-  for (const f of files) {
-    const name = enc.encode(f.name), data = typeof f.data === 'string' ? enc.encode(f.data) : f.data, crc = crc32(data);
-    const head = (sig, extra) => { const h = new DataView(new ArrayBuffer(extra)); h.setUint32(0, sig, true); return h; };
-    const l = head(0x04034b50, 30);
-    l.setUint16(4, 20, true); l.setUint16(6, 0x800, true); l.setUint16(10, time, true); l.setUint16(12, date, true);
-    l.setUint32(14, crc, true); l.setUint32(18, data.length, true); l.setUint32(22, data.length, true); l.setUint16(26, name.length, true);
-    const c = head(0x02014b50, 46);
-    c.setUint16(4, 20, true); c.setUint16(6, 20, true); c.setUint16(8, 0x800, true); c.setUint16(12, time, true); c.setUint16(14, date, true);
-    c.setUint32(16, crc, true); c.setUint32(20, data.length, true); c.setUint32(24, data.length, true); c.setUint16(28, name.length, true); c.setUint32(42, off, true);
-    parts.push(l, name, data); dir.push(c, name); off += 30 + name.length + data.length;
-  }
-  const size = dir.reduce((s, p) => s + p.byteLength, 0), e = new DataView(new ArrayBuffer(22));
-  e.setUint32(0, 0x06054b50, true); e.setUint16(8, files.length, true); e.setUint16(10, files.length, true); e.setUint32(12, size, true); e.setUint32(16, off, true);
-  return new Blob([...parts, ...dir, e], { type: 'application/zip' });
-}
-// Verification: the link carries the expected code; the page recomputes SHA-256 of every file listed in manifest.json.
-if (BASE) (async () => {
-  const c = $('code'), paint = (txt, ok, tip) => { c.hidden = false; c.textContent = txt; c.title = tip; c.style.background = ok ? '#1f6f5466' : ok === false ? '#b3261e' : '#3b4641'; };
-  try {
-    const r = await fetch(BASE + 'manifest.json'); if (!r.ok) return paint('No code (older link)', null, 'This link was shared before verification codes existed.');
-    const m = await r.json(), hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join(''), sha = async b => hex(await crypto.subtle.digest('SHA-256', b));
-    paint('Code ' + m.code + ' · checking...', null, '');
-    const bad = [];
-    for (const [n, h] of Object.entries(m.files)) { const f = await fetch(url(n)); if (!f.ok || await sha(await f.arrayBuffer()) !== h) bad.push(n); }
-    const root = await sha(new TextEncoder().encode(Object.keys(m.files).sort().map(n => n + ':' + m.files[n]).join('\n')));
-    const ok = !bad.length && root === m.root && (!window.__expect || window.__expect === m.root);
-    paint('Code ' + m.code + (ok ? ' · Verified' : ' · Changed!'), ok, ok ? 'Every file matches the code made when this session was shared (SHA-256).' : 'Does not match: ' + (bad.join(', ') || 'the code in the link'));
-  } catch (e) { paint('Code: could not check', null, String(e)); }
-})();
-// Where this session was continued from (newest first), with a link to it.
-const prev = (D.continued_from || []).slice(-1)[0]; if (prev) { $('from').hidden = false; $('from').textContent = 'Continued from "' + (prev.project || 'session') + '"'; if (/^https:\/\//.test(prev.link)) $('from').href = prev.link; }
-// Edit and continue: only with the Markcast extension installed (it marks the page). The extension makes a copy; this link never changes.
-if (BASE && document.documentElement.dataset.markcastExt && D.raw) {
-  $('edit').hidden = false;
-  $('edit').onclick = () => { $('edit').disabled = true; $('edit').textContent = 'Opening in Markcast...'; postMessage({ markcastImport: 1, base: BASE }, location.origin); };
-  addEventListener('message', e => { if (e.source !== window || !e.data?.markcastImported) return; const b = $('edit'); b.disabled = false;
-    b.textContent = e.data.ok ? 'Opened in Markcast' : e.data.busy ? 'Stop your recording first' : 'Could not open: ' + (e.data.error || 'error'); setTimeout(() => b.textContent = 'Edit and continue', 6000); });
-}
-// A clean copy of the session, taken before the page adds its own fields to the events.
-const RAW = JSON.stringify(D);
-if (BASE) {
-  $('copy').hidden = $('dl').hidden = false;
-  $('copy').onclick = async () => { await navigator.clipboard.writeText(location.href).catch(() => {}); $('copy').textContent = 'Copied'; setTimeout(() => $('copy').textContent = 'Copy link', 1500); };
-  $('dl').onclick = async () => {
-    const b = $('dl'); b.disabled = true; b.textContent = 'Preparing...';
-    try {
-      const names = [...new Set([...D.events.map(e => e.screenshot), ...D.prints.map(p => p.file), ...(D.audio || []).map(a => a.file), ...(D.raw?.shots || []).map(s => s.file)].filter(Boolean))], files = [];
-      for (const n of names) { const r = await fetch(url(n)); if (r.ok) files.push({ name: n, data: new Uint8Array(await r.arrayBuffer()) }); }
-      for (const n of ['timeline.md']) { const r = await fetch(BASE + n); if (r.ok) files.push({ name: n, data: new Uint8Array(await r.arrayBuffer()) }); }
-      const page = (await (await fetch(location.href.split('#')[0])).text()).replace('<script>', () => '<script>window.MARKCAST=' + RAW.replace(/</g, '\\u003c') + ';<\/script>\n<script>');
-      files.push({ name: 'session.json', data: JSON.stringify(JSON.parse(RAW), null, 2) }, { name: 'replay.html', data: page });
-      const a = document.createElement('a'); a.href = URL.createObjectURL(makeZip(files)); a.download = 'session-' + (D.project || 'markcast').replace(/[^\p{L}\d_-]+/gu, '-') + '.zip'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
-      b.textContent = 'Download .zip';
-    } catch (e) { console.error(e); b.textContent = 'Download failed, try again'; }
-    b.disabled = false;
-  };
-}
-const url = p => p && (FILES ? FILES[p] : BASE ? BASE + p.split('/').map(encodeURIComponent).join('/') : p);
-const A = D.events, E = A.filter(e => ['page', 'click', 'print', 'pause'].includes(e.type)), end = Math.max(1, ...A.map(e => e.t_ms)), wend = Math.max(1, ...A.map(e => e.wall_ms || 0));
-const fmt = ms => { const s = Math.floor(ms / 1000); return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0') + '.' + Math.floor(ms % 1000 / 100); };
-const sec = ms => (ms / 1000).toFixed(ms < 10000 ? 2 : 1) + 's';
-const HOW = { double: ' (double click)', drag: ' (drag)', select: ' (text selection)', middle: ' (middle button, new tab)', ctrl: ' (Ctrl/Cmd, new tab)', shift: ' (Shift, new window)', key: ' (Enter key)' };
-const stepPage = n => A.find(x => x.type === 'page' && x.step === n);
-const target = e => { const p = e.opens_step != null && stepPage(e.opens_step); return p ? '  → opened screen ' + p.step + ': ' + (p.title || p.url) : ''; };
-const what = e => e.type === 'click' ? 'Click ' + e.kind + ' "' + e.label + '"' + (HOW[e.how] || '') + target(e) : e.type === 'page' ? 'Page: ' + (e.title || e.url) : e.type === 'print' ? 'Print @' + e.print : 'Paused';
-const xy = e => e.position ? 'x ' + e.position.page_px.x + ', y ' + e.position.page_px.y : '';
-const when = e => new Date(e.at).toLocaleString() + ' · rec ' + fmt(e.t_ms);
-const more = e => e.type === 'click' ? [e.drag_from && 'from x ' + e.drag_from.page_px.x + ', y ' + e.drag_from.page_px.y, e.position && (e.drag_from ? 'to ' : 'click at ') + xy(e), e.selected_text && '"' + e.selected_text + '"', e.href && '→ ' + e.href].filter(Boolean).join(' · ')
-  : e.type === 'page' ? [e.url, e.opened_by_step != null ? 'opened by click ' + e.opened_by_step : ({ url: 'address typed or changed by the page', switch: 'switched tab or window', first: 'first screen' })[e.how]].filter(Boolean).join(' · ') : '';
-const pname = n => D.prints.find(p => p.name === n)?.file;
-// Each step shows the newest picture: its own, or the one before it on the same screen.
-let pic = null, scr = null; for (const e of E) { if (e.type === 'page') { scr = e; pic = e.screenshot || null; } else pic = e.screenshot || (e.type === 'print' && pname(e.print)) || pic; e.pic = pic; e.scr = scr; }
-// Click areas: clicks on the same screen less than 4% apart count as one area.
-const pages = E.filter(e => e.type === 'page');
-for (const p of [...pages, null]) {
-  const cs = E.filter(e => e.type === 'click' && e.scr === p && e.position), areas = [];
-  for (const c of cs) { const { x, y } = c.position.relative; let a = areas.find(a => Math.hypot(a.cx - x, a.cy - y) < .04); if (!a) areas.push(a = { cx: x, cy: y, list: [] }); a.list.push(c); a.cx = a.list.reduce((s, k) => s + k.position.relative.x, 0) / a.list.length; a.cy = a.list.reduce((s, k) => s + k.position.relative.y, 0) / a.list.length; }
-  for (const c of cs) c.area = areas.find(a => a.list.includes(c));
-}
-$('h').textContent = (D.project || 'Session') + ' - ' + E.length + ' steps'; document.title = 'Replay - ' + (D.project || 'Session');
-// ---- side list ----
-E.forEach(e => {
-  const d = document.createElement('div'); d.className = 's'; d.innerHTML = '<b></b><small></small>';
-  d.firstChild.textContent = (e.step != null ? e.step + '. ' : '') + fmt(e.t_ms) + '  (+' + sec(e.since_prev_ms) + ')  ' + what(e); d.title = new Date(e.at).toLocaleString();
-  d.lastChild.textContent = [e.type === 'click' ? when(e) : new Date(e.at).toLocaleTimeString(), more(e)].filter(Boolean).join(' · ') + (e.area && e.area.list.length > 1 ? ' · ' + e.area.list.length + ' clicks in this area' : '');
-  if (e.selector) d.title += '\n' + e.selector; d.onclick = () => seek(e.t_ms); e.row = d; $('list').append(d);
-});
-// ---- recording lanes ----
-const tick = (bar, e, left, top) => { const k = document.createElement('div'); k.className = 'k ' + e.type; k.style.left = left + '%'; if (top != null) k.style.top = top + 'px'; k.title = what(e) + '\n' + fmt(e.t_ms) + ' recording · ' + new Date(e.at).toLocaleString(); k.onclick = ev => { ev.stopPropagation(); seek(e.t_ms); }; bar.append(k); };
-E.forEach(e => { if (e.type !== 'page') tick($('bar'), e, e.t_ms / end * 100, e.type === 'click' ? 32 : e.type === 'print' ? 60 : 4); });
-pages.forEach((p, i) => {
-  const to = pages[i + 1]?.t_ms ?? end, d = document.createElement('div'); d.className = 'scr'; d.style.left = p.t_ms / end * 100 + '%'; d.style.width = Math.max(.4, (to - p.t_ms) / end * 100) + '%';
-  d.textContent = p.title || p.url; d.title = p.step + '. ' + (p.title || '') + ' ' + p.url; p.seg = d; $('bar').append(d);
-  const c = p.opened_by_step != null && E.find(x => x.type === 'click' && x.step === p.opened_by_step);
-  if (c) { const l = document.createElementNS('http://www.w3.org/2000/svg', 'line'); [['x1', c.t_ms / end * 100 + '%'], ['y1', 34], ['x2', p.t_ms / end * 100 + '%'], ['y2', 24], ['stroke', '#ff5a4f'], ['stroke-width', 2]].forEach(([k, v]) => l.setAttribute(k, v)); $('links').append(l); }
-});
-// ---- real-time lane ----
-const w2t = w => { let b = A[0]; for (const e of A) if ((e.wall_ms || 0) <= w) b = e; return Math.min(b.t_ms + (['pause', 'stop'].includes(b.type) ? 0 : w - (b.wall_ms || 0)), end); };
-const t2w = t => { let b = A[0]; for (const e of A) if (e.t_ms <= t && !['pause', 'stop'].includes(e.type)) b = e; return (b.wall_ms || 0) + t - b.t_ms; };
-const T0 = Date.parse(A[0].at), real = w => new Date(T0 + w).toLocaleTimeString(), day = w => new Date(T0 + w).toLocaleDateString();
-// Time rulers: a mark every "nice" step so about 8 labels fit.
-function ruler(el, total, label) {
-  const steps = [1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600, 7200].map(s => s * 1000), step = steps.find(s => total / s <= 8) || 14400000;
-  for (let v = 0; v <= total; v += step) { const s = document.createElement('span'); s.style.left = v / total * 100 + '%'; s.textContent = label(v, v === 0); if (v === 0) s.className = 'first'; else if (v + step > total && (total - v) / total < .06) s.className = 'last'; el.append(s); }
-}
-ruler($('rax'), end, v => fmt(v).slice(0, 5));
-ruler($('wax'), wend, (v, first) => (first ? day(v) + ' ' : '') + real(v));
-let ps = null; for (const e of A) { if ((e.type === 'pause' || e.type === 'stop') && ps === null) ps = e.wall_ms; if (e.type === 'resume' && ps !== null) { const g = document.createElement('div'); g.className = 'gap'; g.style.left = ps / wend * 100 + '%'; g.style.width = (e.wall_ms - ps) / wend * 100 + '%'; g.title = 'Paused ' + fmt(e.wall_ms - ps); $('wbar').append(g); ps = null; } }
-for (const e of A) if (['page', 'click', 'print', 'pause', 'start', 'resume', 'stop'].includes(e.type)) tick($('wbar'), e, (e.wall_ms || 0) / wend * 100);
-// ---- audio: each segment starts at its place on the recording clock ----
-const AU = (D.audio || []).map(a => { const el = new Audio(url(a.file)); el.preload = 'auto'; return { ...a, el }; });
-$('au').hidden = !AU.length;
-for (const a of AU) { const d = document.createElement('div'); d.className = 'aud'; d.style.left = a.start_ms / end * 100 + '%'; d.style.right = '0'; $('bar').append(d);
-  a.el.addEventListener('loadedmetadata', () => { if (isFinite(a.el.duration)) d.style.right = Math.max(0, 100 - (a.start_ms + a.el.duration * 1000) / end * 100) + '%'; }); }
-function syncAudio() {
-  const sp = +$('speed').value;
-  for (const a of AU) {
-    const pos = (now - a.start_ms) / 1000, d = isFinite(a.el.duration) ? a.el.duration : Infinity, on = playing && sp > 0 && pos >= 0 && pos < d;
-    if (on) { a.el.playbackRate = sp; if (a.el.paused) { a.el.currentTime = pos; a.el.play().catch(() => {}); } else if (Math.abs(a.el.currentTime - pos) > .35) a.el.currentTime = pos; }
-    else if (!a.el.paused) a.el.pause();
-  }
-}
-// ---- marks on the picture ----
-function marks(e) {
-  const m = $('marks'); m.replaceChildren(); if (!e?.pic) return;
-  const own = e.type === 'click' && e.screenshot === e.pic, cs = $('all').checked ? E.filter(c => c.type === 'click' && c.scr === e.scr && c.position && c.t_ms <= e.t_ms) : own ? [e] : [];
-  const areas = new Set(cs.map(c => c.area).filter(a => a && a.list.length > 1));
-  for (const a of areas) {
-    const xs = a.list.map(c => c.position.relative.x), ys = a.list.map(c => c.position.relative.y), pad = .012, d = document.createElement('div'); d.className = 'area';
-    const l = Math.min(...xs) - pad, t = Math.min(...ys) - pad; Object.assign(d.style, { left: l * 100 + '%', top: t * 100 + '%', width: (Math.max(...xs) + pad - l) * 100 + '%', height: (Math.max(...ys) + pad - t) * 100 + '%' });
-    const b = document.createElement('b'); b.textContent = a.list.length + ' clicks · ' + a.list.map(c => sec(c.t_ms)).join(', '); d.append(b); m.append(d);
-  }
-  for (const c of cs.filter(c => c.drag_from)) {
-    const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), l = document.createElementNS('http://www.w3.org/2000/svg', 'line');
-    s.setAttribute('style', 'position:absolute;inset:0;width:100%;height:100%;overflow:visible' + (c === e ? '' : ';opacity:.45'));
-    [['x1', c.drag_from.relative.x * 100 + '%'], ['y1', c.drag_from.relative.y * 100 + '%'], ['x2', c.position.relative.x * 100 + '%'], ['y2', c.position.relative.y * 100 + '%'], ['stroke', '#ff3b30'], ['stroke-width', 3], ['stroke-dasharray', '6 4']].forEach(([k, v]) => l.setAttribute(k, v));
-    s.append(l); m.append(s);
-  }
-  for (const c of cs) {
-    const d = document.createElement('div'); d.className = 'mk' + (c === e ? ' now' : ' old'); d.style.left = c.position.relative.x * 100 + '%'; d.style.top = c.position.relative.y * 100 + '%';
-    if (c === e || !$('all').checked) { const b = document.createElement('b'); b.textContent = 'click at ' + xy(c) + ' · ' + new Date(c.at).toLocaleTimeString() + ' · rec ' + fmt(c.t_ms); d.append(b); } m.append(d);
-  }
-}
-$('all').onchange = () => { cur = -2; show(); };
-// ---- playback ----
-let now = 0, playing = false, last = 0, cur = -1, stopAt = null;
-function show() {
-  const i = E.findLastIndex(e => e.t_ms <= now), w = t2w(now); $('fill').style.width = now / end * 100 + '%'; $('wfill').style.width = w / wend * 100 + '%';
-  $('time').textContent = $('rt').textContent = fmt(now) + ' / ' + fmt(end); $('wt').textContent = real(w) + '  (' + fmt(w) + ' / ' + fmt(wend) + ')';
-  if (i === cur) return; cur = i; E.forEach(e => e.row.classList.remove('on')); const e = E[i];
-  pages.forEach(p => p.seg.classList.toggle('on', p === e?.scr));
-  if (!e) { $('img').hidden = true; $('none').hidden = true; $('marks').replaceChildren(); $('cap').textContent = 'Start'; return; }
-  e.row.classList.add('on'); e.row.scrollIntoView({ block: 'nearest' }); $('cap').textContent = (e.step != null ? e.step + '. ' : '') + what(e) + (more(e) ? '  ' + more(e) : '');
-  $('img').hidden = !e.pic; $('none').hidden = !!e.pic; const u = url(e.pic); if (u && $('img').getAttribute('src') !== u) $('img').src = u; marks(e);
-}
-function seek(t) { now = Math.max(0, Math.min(end, t)); show(); syncAudio(); }
-function loop(ts) {
-  if (!playing) return; const sp = +$('speed').value;
-  if (sp === 0) { const n = E.find(e => e.t_ms > now && e.t_ms < (stopAt ?? Infinity)); if (!n) { stopAt = null; return stop(); } if (ts - last > 1200) { last = ts; seek(n.t_ms); } }
-  else { now += (ts - last) * sp; last = ts; const lim = stopAt ?? end; if (now >= lim) { now = lim; show(); stopAt = null; return stop(); } show(); }
-  syncAudio(); requestAnimationFrame(loop);
-}
-const stop = () => { playing = false; $('play').textContent = 'Play'; syncAudio(); };
-$('play').onclick = () => { playing = !playing; $('play').textContent = playing ? 'Pause' : 'Play'; syncAudio(); if (playing) { if (now >= end) now = 0; last = performance.now(); requestAnimationFrame(loop); } };
-$('bar').onclick = e => { const r = $('bar').getBoundingClientRect(); seek((e.clientX - r.left) / r.width * end); };
-$('wbar').onclick = e => { const r = $('wbar').getBoundingClientRect(); seek(w2t((e.clientX - r.left) / r.width * wend)); };
-addEventListener('keydown', e => {
-  if (e.key === ' ') { e.preventDefault(); $('play').click(); }
-  if (e.key === 'ArrowRight') { const n = E.find(x => x.t_ms > now); if (n) seek(n.t_ms); }
-  if (e.key === 'ArrowLeft') { const p = E.filter(x => x.t_ms < now - 1); seek(p.length > 1 ? p[p.length - 2].t_ms : 0); }
-});
-show();
-// Started from the editor's flow: play one screen (from its page until the next page) or everything.
-const R = window.__range;
-if (R) {
-  const p = R.page && A.find(e => e.id === R.page), i = p ? pages.indexOf(p) : -1;
-  if (p) { seek(p.t_ms); stopAt = pages[i + 1]?.t_ms ?? end; } else seek(0);
-  $('play').click();
-}
-})();
-</script></html>
+<header><h1 id="h">Markcast</h1><span id="code" hidden></span><a id="from" hidden target="_blank" rel="noopener"></a>
+<button id="edit" hidden title="Opens a copy in your Markcast extension. This link never changes.">Edit and continue</button><button id="copy" hidden>Copy link</button><button id="dl" hidden>Download .zip</button><button id="playall" class="main">▶ Play all</button></header>
+<main id="flow"><svg id="links"></svg></main>
+<section id="player" hidden role="dialog" aria-label="Session player">
+ <div id="ptop"><span id="ptitle"></span><button id="close" aria-label="Close">✕ Close</button></div>
+ <div id="stage"><div id="wrap"><img id="img" alt=""><div id="marks"></div></div><div id="noimg" hidden>No picture for this moment.</div><div id="idle" hidden></div><div id="cap"></div></div>
+ <div id="pbot"><div id="bar"><div id="fill"></div></div>
+  <div id="ctl"><button id="prev" title="Previous action (←)">⏮</button><button id="pp" class="main" title="Play / pause (space)">▶</button><button id="next" title="Next action (→)">⏭</button>
+   <select id="speed" title="Speed"><option value="1">1x</option><option value="2">2x</option><option value="4">4x</option></select>
+   <label><input type="checkbox" id="skip" checked> Skip waits</label><span id="ptime"></span></div></div>
+</section>
+<script src="replay.js"></script></html>
