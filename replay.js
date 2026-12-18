@@ -79,14 +79,14 @@ if (BASE) {
 
 const url = p => p && (FILES ? FILES[p] : BASE ? BASE + p.split('/').map(encodeURIComponent).join('/') : p);
 // ---- session data ----
-const A = D.events, E = A.filter(e => ['page', 'click', 'print', 'pause', 'scroll'].includes(e.type)), end = Math.max(1, ...A.map(e => e.t_ms));
+const A = D.events, E = A.filter(e => ['page', 'click', 'print', 'pause', 'scroll', 'frame'].includes(e.type)), end = Math.max(1, ...A.map(e => e.t_ms));
 const fmt = ms => { const s = Math.floor(ms / 1000); return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0'); };
 const sec = ms => ms < 60000 ? (ms / 1000).toFixed(ms < 10000 ? 1 : 0) + 's' : fmt(ms);
 const real = e => new Date(e.at).toLocaleTimeString();
 const HOW = { double: 'double click', drag: 'drag', select: 'text selection', middle: 'new tab', ctrl: 'new tab', shift: 'new window', key: 'Enter key' };
 const KIND = { link: 'link', button: 'button', field: 'field', area: 'page area' };
 const genShot = n => D.raw?.shots?.find(s => s.name === n)?.auto;
-const what = e => e.type === 'click' ? `${e.how && HOW[e.how] ? HOW[e.how][0].toUpperCase() + HOW[e.how].slice(1) : 'Click'} on ${KIND[e.kind] || 'page area'} "${e.label || '-'}"` : e.type === 'page' ? `Opened ${e.title || e.url}` : e.type === 'scroll' ? `Scrolled ${e.direction} ${Math.abs(e.delta_px)}px · ${e.from_pct}% → ${e.to_pct}% of the page` : e.type === 'print' ? `Print @${e.print}${genShot(e.print) ? ' (generated)' : ''}` : 'Paused';
+const what = e => e.type === 'click' ? `${e.how && HOW[e.how] ? HOW[e.how][0].toUpperCase() + HOW[e.how].slice(1) : 'Click'} on ${KIND[e.kind] || 'page area'} "${e.label || '-'}"` : e.type === 'page' ? `Opened ${e.title || e.url}` : e.type === 'frame' ? `Screen changing${e.direction ? ' · scrolling ' + e.direction : ''}` : e.type === 'scroll' ? `Scrolled ${e.direction} ${Math.abs(e.delta_px)}px · ${e.from_pct}% → ${e.to_pct}% of the page` : e.type === 'print' ? `Print @${e.print}${genShot(e.print) ? ' (generated)' : ''}` : 'Paused';
 const xy = e => e.position ? `x ${e.position.page_px.x}, y ${e.position.page_px.y}` : '';
 // Screens: every page starts one; events before the first page go to a screen of their own.
 const pages = E.filter(e => e.type === 'page'); if (!pages.length || E[0] !== pages[0]) pages.unshift({ type: 'page', t_ms: 0, at: A[0]?.at, title: 'Start', url: '', step: null, how: 'first', synthetic: true });
@@ -109,7 +109,7 @@ const cards = pages.map(p => {
   c.append(pl, h);
   if (p.pic) { const im = el('img', 'thumb'); im.src = url(p.pic); im.alt = ''; c.append(im); }
   const ol = el('ol', 'acts');
-  for (const e of p.items) {
+  for (const e of p.items.filter(e => e.type !== 'frame')) {
     const li = el('li', e.type); li.dataset.step = e.step ?? '';
     if (e.since_prev_ms > 5000) li.append(el('span', 'idle', `⏸ idle ${sec(e.since_prev_ms)} before this`));
     li.append(el('b', null, what(e)));
@@ -118,7 +118,7 @@ const cards = pages.map(p => {
     li.append(el('time', null, `${real(e)} · rec ${fmt(e.t_ms)}`)); if (e.selector) li.title = e.selector;
     li.onclick = () => openPlayer(p.t_ms, p.to, e.t_ms); ol.append(li);
   }
-  if (!p.items.length) ol.append(el('li', 'pause', 'No actions on this screen.'));
+  if (!p.items.some(e => e.type !== 'frame')) ol.append(el('li', 'pause', 'No actions on this screen.'));
   c.append(ol); c.dataset.n = p.n; p.card = c; return c;
 });
 $('flow').append(...cards);
@@ -141,21 +141,32 @@ const inR = () => E.filter(e => e.t_ms >= R.from && e.t_ms <= R.to);
 function openPlayer(from, to, at) {
   R = { from, to }; $('player').hidden = false; $('ptitle').textContent = from === 0 && to === end ? 'Whole session' : `Screen ${pages.find(p => p.t_ms === from)?.n ?? ''}: ${pages.find(p => p.t_ms === from)?.title || ''}`;
   const bar = $('bar'); bar.querySelectorAll('.k').forEach(k => k.remove());
-  for (const e of inR()) { const k = el('div', 'k ' + e.type); k.style.left = (e.t_ms - R.from) / Math.max(1, R.to - R.from) * 100 + '%'; k.title = what(e); bar.append(k); }
+  for (const e of inR().filter(e => e.type !== 'frame')) { const k = el('div', 'k ' + e.type); k.style.left = (e.t_ms - R.from) / Math.max(1, R.to - R.from) * 100 + '%'; k.title = what(e); bar.append(k); }
   now = at ?? from; skipping = null; curIdx = -2; render(); play();
 }
 function close() { pause(); $('player').hidden = true; }
 const play = () => { if (now >= R.to) now = R.from; playing = true; $('pp').textContent = '⏸'; last = performance.now(); requestAnimationFrame(loop); };
-const pause = () => { playing = false; $('pp').textContent = '▶'; skipping = null; $('idle').hidden = true; };
+const pause = () => { playing = false; $('pp').textContent = '▶'; skipping = null; $('idle').hidden = true; $('scrollb').hidden = true; };
 function loop(ts) {
   if (!playing) return; const dt = ts - last; last = ts;
   const ev = inR(), prev = ev.filter(e => e.t_ms <= now).pop(), next = ev.find(e => e.t_ms > now), prevT = prev?.t_ms ?? R.from;
-  if (skipping) { if (ts >= skipping.until) { now = skipping.to; skipping = null; $('idle').hidden = true; } }
+  if (skipping) { $('idle').textContent = `⏸ Idle for ${sec(skipping.gap)} · skipping in ${Math.max(0, (skipping.until - ts) / 1000).toFixed(1)}s`; if (ts >= skipping.until) { now = skipping.to; skipping = null; $('idle').hidden = true; } }
   else {
-    now += dt * +$('speed').value;
+    // Scrolling stretch: a run of scroll events and scrolling frames close together. Fast-forward it (x4) when asked.
+    const isS = x => x && (x.type === 'scroll' || (x.type === 'frame' && x.direction));
+    let run = null;
+    if (isS(prev) && (isS(next) || (next?.t_ms ?? Infinity) - prevT < 600)) {
+      let a = ev.indexOf(prev), b = a; while (a > 0 && isS(ev[a - 1]) && ev[a].t_ms - ev[a - 1].t_ms < 1500) a--; while (b < ev.length - 1 && isS(ev[b + 1]) && ev[b + 1].t_ms - ev[b].t_ms < 1500) b++;
+      const part = ev.slice(a, b + 1), n = part.filter(x => x.type === 'scroll').length || 1, dir = part.findLast(x => x.direction)?.direction || 'down';
+      run = { n, dir, secs: (part.at(-1).t_ms - part[0].t_ms) / 1000 };
+    }
+    const ff = run && $('ffs').checked;
+    now += dt * +$('speed').value * (ff ? 4 : 1);
+    const sb = $('scrollb'); sb.hidden = !run;
+    if (run) sb.textContent = `${ff ? '⏩ ' : ''}${run.dir === 'down' ? '↓ Scrolling down' : '↑ Scrolling up'} · ${run.n} scroll${run.n > 1 ? 's' : ''} · ${run.secs.toFixed(1)}s${ff ? ' · x4' : ''}`;
     const gapAhead = (next?.t_ms ?? R.to) - now, gap = (next?.t_ms ?? R.to) - prevT;
     if (gap > IDLE + DWELL && now - prevT > DWELL && gapAhead > 500) {
-      if ($('skip').checked) { skipping = { until: ts + 1300, to: Math.max(now, (next?.t_ms ?? R.to) - 400) }; $('idle').textContent = `⏸ Idle for ${sec(gap)} · skipping`; $('idle').hidden = false; }
+      if ($('skip').checked) { skipping = { until: ts + 1300, to: Math.max(now, (next?.t_ms ?? R.to) - 400), gap }; $('idle').hidden = false; }
       else { $('idle').textContent = `⏸ Idle ${sec(now - prevT)} of ${sec(gap)}`; $('idle').hidden = false; }
     } else if (!$('skip').checked) $('idle').hidden = true;
   }
@@ -168,7 +179,8 @@ function render() {
   const w = e ? Date.parse(e.at) + (now - e.t_ms) : null;
   $('ptime').textContent = `${fmt(now - R.from)} / ${fmt(span)}${w ? ' · ' + new Date(w).toLocaleTimeString() : ''}`;
   if (i === curIdx) return; curIdx = i; if (!e) return;
-  const u = url(e.pic); $('img').hidden = !u; $('noimg').hidden = !!u; if (u && $('img').getAttribute('src') !== u) $('img').src = u;
+  const u = url(e.pic); $('img').hidden = !u; $('noimg').hidden = !!u; if (u && $('img').getAttribute('src') !== u) { const im = $('img'); im.src = u; im.style.animation = 'none'; im.offsetHeight; im.style.animation = 'fadein .35s ease-out'; }
+  const dh = $('dirhint'); dh.hidden = !(e.type === 'frame' && e.direction); dh.textContent = e.direction === 'down' ? '↓' : '↑';
   const cap = $('cap'); cap.replaceChildren(el('b', null, (e.step != null ? e.step + '. ' : '') + what(e)), el('small', null, [xy(e), e.selected_text && `"${e.selected_text}"`, e.href && '→ ' + e.href, real(e) + ' · rec ' + fmt(e.t_ms)].filter(Boolean).join(' · ')));
   // marks: every click on this screen so far; the newest one pulses
   const g = $('gauge'), lastS = ev.slice(0, i + 1).filter(x => x.type === 'scroll' && x.scr === e.scr).pop();
