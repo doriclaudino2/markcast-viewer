@@ -22,9 +22,10 @@ footer{grid-column:1/3;padding:10px 14px 14px;background:#1d2421}.lbl{font-size:
 .gap{position:absolute;top:0;bottom:0;background:repeating-linear-gradient(45deg,#0000 0 6px,#fff1 6px 12px)}#links{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
 
 .axis{position:relative;height:16px;margin-left:58px;font:11px system-ui;color:#9aa;font-variant-numeric:tabular-nums}.axis span{position:absolute;transform:translateX(-50%);white-space:nowrap;top:2px}.axis span::before{content:'';position:absolute;left:50%;top:-4px;height:4px;border-left:1px solid #556}.axis span.first{transform:none}.axis span.first::before{left:0}.axis span.last{transform:translateX(-100%)}.axis span.last::before{left:auto;right:0}
+.aud{position:absolute;bottom:0;height:4px;background:#b388ff;border-radius:2px}#au{font-size:12px;color:#b388ff}
 #msg{grid-column:1/3;padding:40px;text-align:center;color:#ccc}
 </style>
-<header><h1 id="h">Markcast</h1><label><input type="checkbox" id="all" checked> All clicks on this screen</label><button id="copy" hidden>Copy link</button><button id="dl" hidden>Download .zip</button><button id="play">Play</button><select id="speed"><option value="1">1x</option><option value="2">2x</option><option value="4">4x</option><option value="0">Skip waits</option></select><span id="time"></span></header>
+<header><h1 id="h">Markcast</h1><label><input type="checkbox" id="all" checked> All clicks on this screen</label><button id="copy" hidden>Copy link</button><button id="dl" hidden>Download .zip</button><span id="au" hidden>Audio</span><button id="play">Play</button><select id="speed"><option value="1">1x</option><option value="2">2x</option><option value="4">4x</option><option value="0">Skip waits</option></select><span id="time"></span></header>
 <section id="stage"><div id="wrap"><img id="img" alt=""><div id="marks"></div></div><div id="none" hidden>No picture for this step.</div><div id="cap"></div></section>
 <aside id="list"></aside>
 <footer><div class="lbl"><span>Recording time (pauses removed)</span><span id="rt"></span></div>
@@ -71,7 +72,7 @@ if (BASE) {
   $('dl').onclick = async () => {
     const b = $('dl'); b.disabled = true; b.textContent = 'Preparing...';
     try {
-      const names = [...new Set([...D.events.map(e => e.screenshot), ...D.prints.map(p => p.file)].filter(Boolean))], files = [];
+      const names = [...new Set([...D.events.map(e => e.screenshot), ...D.prints.map(p => p.file), ...(D.audio || []).map(a => a.file)].filter(Boolean))], files = [];
       for (const n of names) { const r = await fetch(url(n)); if (r.ok) files.push({ name: n, data: new Uint8Array(await r.arrayBuffer()) }); }
       for (const n of ['timeline.md']) { const r = await fetch(BASE + n); if (r.ok) files.push({ name: n, data: new Uint8Array(await r.arrayBuffer()) }); }
       const page = (await (await fetch(location.href.split('#')[0])).text()).replace('<script>', () => '<script>window.MARKCAST=' + RAW.replace(/</g, '\\u003c') + ';<\/script>\n<script>');
@@ -86,13 +87,13 @@ const url = p => p && (BASE ? BASE + p.split('/').map(encodeURIComponent).join('
 const A = D.events, E = A.filter(e => ['page', 'click', 'print', 'pause'].includes(e.type)), end = Math.max(1, ...A.map(e => e.t_ms)), wend = Math.max(1, ...A.map(e => e.wall_ms || 0));
 const fmt = ms => { const s = Math.floor(ms / 1000); return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0') + '.' + Math.floor(ms % 1000 / 100); };
 const sec = ms => (ms / 1000).toFixed(ms < 10000 ? 2 : 1) + 's';
-const HOW = { middle: ' (middle button, new tab)', ctrl: ' (Ctrl/Cmd, new tab)', shift: ' (Shift, new window)', key: ' (Enter key)' };
+const HOW = { double: ' (double click)', drag: ' (drag)', select: ' (text selection)', middle: ' (middle button, new tab)', ctrl: ' (Ctrl/Cmd, new tab)', shift: ' (Shift, new window)', key: ' (Enter key)' };
 const stepPage = n => A.find(x => x.type === 'page' && x.step === n);
 const target = e => { const p = e.opens_step != null && stepPage(e.opens_step); return p ? '  → opened screen ' + p.step + ': ' + (p.title || p.url) : ''; };
 const what = e => e.type === 'click' ? 'Click ' + e.kind + ' "' + e.label + '"' + (HOW[e.how] || '') + target(e) : e.type === 'page' ? 'Page: ' + (e.title || e.url) : e.type === 'print' ? 'Print @' + e.print : 'Paused';
 const xy = e => e.position ? 'x ' + e.position.page_px.x + ', y ' + e.position.page_px.y : '';
 const when = e => new Date(e.at).toLocaleString() + ' · rec ' + fmt(e.t_ms);
-const more = e => e.type === 'click' ? [e.position && 'click at ' + xy(e), e.href && '→ ' + e.href, e.selector].filter(Boolean).join(' · ')
+const more = e => e.type === 'click' ? [e.drag_from && 'from x ' + e.drag_from.page_px.x + ', y ' + e.drag_from.page_px.y, e.position && (e.drag_from ? 'to ' : 'click at ') + xy(e), e.selected_text && '"' + e.selected_text + '"', e.href && '→ ' + e.href].filter(Boolean).join(' · ')
   : e.type === 'page' ? [e.url, e.opened_by_step != null ? 'opened by click ' + e.opened_by_step : ({ url: 'address typed or changed by the page', switch: 'switched tab or window', first: 'first screen' })[e.how]].filter(Boolean).join(' · ') : '';
 const pname = n => D.prints.find(p => p.name === n)?.file;
 // Each step shows the newest picture: its own, or the one before it on the same screen.
@@ -110,7 +111,7 @@ E.forEach(e => {
   const d = document.createElement('div'); d.className = 's'; d.innerHTML = '<b></b><small></small>';
   d.firstChild.textContent = (e.step != null ? e.step + '. ' : '') + fmt(e.t_ms) + '  (+' + sec(e.since_prev_ms) + ')  ' + what(e); d.title = new Date(e.at).toLocaleString();
   d.lastChild.textContent = [e.type === 'click' ? when(e) : new Date(e.at).toLocaleTimeString(), more(e)].filter(Boolean).join(' · ') + (e.area && e.area.list.length > 1 ? ' · ' + e.area.list.length + ' clicks in this area' : '');
-  d.onclick = () => seek(e.t_ms); e.row = d; $('list').append(d);
+  if (e.selector) d.title += '\n' + e.selector; d.onclick = () => seek(e.t_ms); e.row = d; $('list').append(d);
 });
 // ---- recording lanes ----
 const tick = (bar, e, left, top) => { const k = document.createElement('div'); k.className = 'k ' + e.type; k.style.left = left + '%'; if (top != null) k.style.top = top + 'px'; k.title = what(e) + '\n' + fmt(e.t_ms) + ' recording · ' + new Date(e.at).toLocaleString(); k.onclick = ev => { ev.stopPropagation(); seek(e.t_ms); }; bar.append(k); };
@@ -134,6 +135,19 @@ ruler($('rax'), end, v => fmt(v).slice(0, 5));
 ruler($('wax'), wend, (v, first) => (first ? day(v) + ' ' : '') + real(v));
 let ps = null; for (const e of A) { if ((e.type === 'pause' || e.type === 'stop') && ps === null) ps = e.wall_ms; if (e.type === 'resume' && ps !== null) { const g = document.createElement('div'); g.className = 'gap'; g.style.left = ps / wend * 100 + '%'; g.style.width = (e.wall_ms - ps) / wend * 100 + '%'; g.title = 'Paused ' + fmt(e.wall_ms - ps); $('wbar').append(g); ps = null; } }
 for (const e of A) if (['page', 'click', 'print', 'pause', 'start', 'resume', 'stop'].includes(e.type)) tick($('wbar'), e, (e.wall_ms || 0) / wend * 100);
+// ---- audio: each segment starts at its place on the recording clock ----
+const AU = (D.audio || []).map(a => { const el = new Audio(url(a.file)); el.preload = 'auto'; return { ...a, el }; });
+$('au').hidden = !AU.length;
+for (const a of AU) { const d = document.createElement('div'); d.className = 'aud'; d.style.left = a.start_ms / end * 100 + '%'; d.style.right = '0'; $('bar').append(d);
+  a.el.addEventListener('loadedmetadata', () => { if (isFinite(a.el.duration)) d.style.right = Math.max(0, 100 - (a.start_ms + a.el.duration * 1000) / end * 100) + '%'; }); }
+function syncAudio() {
+  const sp = +$('speed').value;
+  for (const a of AU) {
+    const pos = (now - a.start_ms) / 1000, d = isFinite(a.el.duration) ? a.el.duration : Infinity, on = playing && sp > 0 && pos >= 0 && pos < d;
+    if (on) { a.el.playbackRate = sp; if (a.el.paused) { a.el.currentTime = pos; a.el.play().catch(() => {}); } else if (Math.abs(a.el.currentTime - pos) > .35) a.el.currentTime = pos; }
+    else if (!a.el.paused) a.el.pause();
+  }
+}
 // ---- marks on the picture ----
 function marks(e) {
   const m = $('marks'); m.replaceChildren(); if (!e?.pic) return;
@@ -143,6 +157,12 @@ function marks(e) {
     const xs = a.list.map(c => c.position.relative.x), ys = a.list.map(c => c.position.relative.y), pad = .012, d = document.createElement('div'); d.className = 'area';
     const l = Math.min(...xs) - pad, t = Math.min(...ys) - pad; Object.assign(d.style, { left: l * 100 + '%', top: t * 100 + '%', width: (Math.max(...xs) + pad - l) * 100 + '%', height: (Math.max(...ys) + pad - t) * 100 + '%' });
     const b = document.createElement('b'); b.textContent = a.list.length + ' clicks · ' + a.list.map(c => sec(c.t_ms)).join(', '); d.append(b); m.append(d);
+  }
+  for (const c of cs.filter(c => c.drag_from)) {
+    const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), l = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+    s.setAttribute('style', 'position:absolute;inset:0;width:100%;height:100%;overflow:visible' + (c === e ? '' : ';opacity:.45'));
+    [['x1', c.drag_from.relative.x * 100 + '%'], ['y1', c.drag_from.relative.y * 100 + '%'], ['x2', c.position.relative.x * 100 + '%'], ['y2', c.position.relative.y * 100 + '%'], ['stroke', '#ff3b30'], ['stroke-width', 3], ['stroke-dasharray', '6 4']].forEach(([k, v]) => l.setAttribute(k, v));
+    s.append(l); m.append(s);
   }
   for (const c of cs) {
     const d = document.createElement('div'); d.className = 'mk' + (c === e ? ' now' : ' old'); d.style.left = c.position.relative.x * 100 + '%'; d.style.top = c.position.relative.y * 100 + '%';
@@ -161,15 +181,15 @@ function show() {
   e.row.classList.add('on'); e.row.scrollIntoView({ block: 'nearest' }); $('cap').textContent = (e.step != null ? e.step + '. ' : '') + what(e) + (more(e) ? '  ' + more(e) : '');
   $('img').hidden = !e.pic; $('none').hidden = !!e.pic; const u = url(e.pic); if (u && $('img').getAttribute('src') !== u) $('img').src = u; marks(e);
 }
-function seek(t) { now = Math.max(0, Math.min(end, t)); show(); }
+function seek(t) { now = Math.max(0, Math.min(end, t)); show(); syncAudio(); }
 function loop(ts) {
   if (!playing) return; const sp = +$('speed').value;
   if (sp === 0) { const n = E.find(e => e.t_ms > now); if (!n) return stop(); if (ts - last > 1200) { last = ts; seek(n.t_ms); } }
   else { now += (ts - last) * sp; last = ts; if (now >= end) { now = end; show(); return stop(); } show(); }
-  requestAnimationFrame(loop);
+  syncAudio(); requestAnimationFrame(loop);
 }
-const stop = () => { playing = false; $('play').textContent = 'Play'; };
-$('play').onclick = () => { playing = !playing; $('play').textContent = playing ? 'Pause' : 'Play'; if (playing) { if (now >= end) now = 0; last = performance.now(); requestAnimationFrame(loop); } };
+const stop = () => { playing = false; $('play').textContent = 'Play'; syncAudio(); };
+$('play').onclick = () => { playing = !playing; $('play').textContent = playing ? 'Pause' : 'Play'; syncAudio(); if (playing) { if (now >= end) now = 0; last = performance.now(); requestAnimationFrame(loop); } };
 $('bar').onclick = e => { const r = $('bar').getBoundingClientRect(); seek((e.clientX - r.left) / r.width * end); };
 $('wbar').onclick = e => { const r = $('wbar').getBoundingClientRect(); seek(w2t((e.clientX - r.left) / r.width * wend)); };
 addEventListener('keydown', e => {
