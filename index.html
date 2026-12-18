@@ -1,0 +1,131 @@
+<!DOCTYPE html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="referrer" content="no-referrer"><title>Markcast replay</title>
+<!-- Plays a Markcast session. Data comes from an embedded window.MARKCAST (the .zip) or from the folder URL after # (a shared link). -->
+<style>
+body{margin:0;font:14px system-ui,sans-serif;background:#141816;color:#eee;display:grid;grid-template:auto 1fr auto/1fr 340px;height:100vh}
+header{grid-column:1/3;padding:10px 14px;background:#1d2421;display:flex;gap:10px;align-items:center}h1{font-size:16px;margin:0 auto 0 0}
+button,select{background:#3b4641;color:#fff;border:0;border-radius:6px;padding:7px 12px;font:inherit;cursor:pointer}label{display:flex;gap:6px;align-items:center;font-size:13px;color:#cdd}#time{font-variant-numeric:tabular-nums;min-width:120px;text-align:right}
+#stage{position:relative;display:flex;align-items:center;justify-content:center;overflow:hidden;padding:12px}#wrap{position:relative;max-width:100%;max-height:100%}
+#img{display:block;max-width:100%;max-height:calc(100vh - 230px);border-radius:6px;box-shadow:0 2px 14px #0008}#none{color:#9aa;padding:40px;text-align:center}
+#marks{position:absolute;inset:0;pointer-events:none}
+.mk{position:absolute;width:14px;height:14px;margin:-7px 0 0 -7px;border:2px solid #ff3b30;background:#ff3b3033;box-shadow:0 0 0 2px #fff}.mk.now{animation:p .8s ease-out}
+.mk b{position:absolute;left:18px;top:-4px;white-space:nowrap;font:600 11px system-ui;background:#000c;color:#fff;padding:2px 5px;border-radius:4px}
+.area{position:absolute;border:2px dashed #ffb020;background:#ffb02014;border-radius:4px}.area b{position:absolute;right:-2px;top:-20px;font:600 11px system-ui;background:#ffb020;color:#111;padding:1px 6px;border-radius:4px;white-space:nowrap}
+.old{opacity:.45}@keyframes p{from{transform:scale(2.2);opacity:0}to{transform:scale(1);opacity:1}}
+#cap{position:absolute;left:12px;right:12px;bottom:12px;background:#000c;padding:8px 12px;border-radius:6px}
+aside{overflow:auto;background:#1a1f1d;border-left:1px solid #2c3431}.s{padding:8px 12px;border-bottom:1px solid #262d2a;cursor:pointer}.s small{color:#9aa;display:block;word-break:break-all}.s.on{background:#1f6f54}.s:hover{background:#26302c}
+footer{grid-column:1/3;padding:10px 14px 14px;background:#1d2421}.lbl{font-size:12px;color:#9aa;margin:8px 0 4px 58px;display:flex;justify-content:space-between}
+#bar,#wbar{position:relative;margin-left:58px;background:#2b3330;border-radius:6px;cursor:pointer}#bar{height:84px}#wbar{height:28px}
+#fill,#wfill{position:absolute;inset:0 auto 0 0;border-radius:6px}#fill{background:#1f6f5455}#wfill{background:#5ab0ff33}
+.lane{position:absolute;left:0;right:0;height:24px;pointer-events:none}.lane i{position:absolute;left:-56px;top:4px;font-size:11px;color:#9aa;font-style:normal}
+.scr{position:absolute;height:22px;top:3px;background:#5ab0ff33;border-left:3px solid #5ab0ff;border-radius:3px;font-size:11px;line-height:22px;padding-left:5px;overflow:hidden;white-space:nowrap;color:#cde;box-sizing:border-box}.scr.on{background:#5ab0ff66}
+.k{position:absolute;width:3px;margin-left:-1px;border-radius:2px}#bar .k{height:20px}#wbar .k{top:4px;bottom:4px}.k.click{background:#ff5a4f}.k.page{background:#5ab0ff}.k.print{background:#f2b632}.k.pause{background:#888}.k.start,.k.resume{background:#3ddc84;width:4px}.k.stop{background:#fff;width:4px}
+.gap{position:absolute;top:0;bottom:0;background:repeating-linear-gradient(45deg,#0000 0 6px,#fff1 6px 12px)}#links{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
+#msg{grid-column:1/3;padding:40px;text-align:center;color:#ccc}
+</style>
+<header><h1 id="h">Markcast</h1><label><input type="checkbox" id="all" checked> All clicks on this screen</label><button id="play">Play</button><select id="speed"><option value="1">1x</option><option value="2">2x</option><option value="4">4x</option><option value="0">Skip waits</option></select><span id="time"></span></header>
+<section id="stage"><div id="wrap"><img id="img" alt=""><div id="marks"></div></div><div id="none" hidden>No picture for this step.</div><div id="cap"></div></section>
+<aside id="list"></aside>
+<footer><div class="lbl"><span>Recording time (pauses removed)</span><span id="rt"></span></div>
+<div id="bar"><div id="fill"></div><div class="lane" style="top:2px"><i>Screens</i></div><div class="lane" style="top:30px"><i>Clicks</i></div><div class="lane" style="top:58px"><i>Prints</i></div><svg id="links"></svg></div>
+<div class="lbl"><span>Real time (pauses shown striped)</span><span id="wt"></span></div><div id="wbar"><div id="wfill"></div></div></footer>
+<script>
+(async () => {
+const $ = i => document.getElementById(i);
+// ---- load ----
+let D = window.MARKCAST, BASE = '';
+if (!D) {
+  const src = decodeURIComponent(location.hash.slice(1));
+  if (!/^https:\/\//.test(src)) { document.body.innerHTML = '<div id="msg">Open this page from a Markcast share link.</div>'; return; }
+  BASE = src.replace(/\/?$/, '/');
+  try { D = await (await fetch(BASE + 'session.json')).json(); } catch { document.body.innerHTML = '<div id="msg">Could not load this session. The link may be wrong or expired.</div>'; return; }
+}
+const url = p => p && (BASE ? BASE + p.split('/').map(encodeURIComponent).join('/') : p);
+const A = D.events, E = A.filter(e => ['page', 'click', 'print', 'pause'].includes(e.type)), end = Math.max(1, ...A.map(e => e.t_ms)), wend = Math.max(1, ...A.map(e => e.wall_ms || 0));
+const fmt = ms => { const s = Math.floor(ms / 1000); return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0') + '.' + Math.floor(ms % 1000 / 100); };
+const sec = ms => (ms / 1000).toFixed(ms < 10000 ? 2 : 1) + 's';
+const HOW = { middle: ' (middle button, new tab)', ctrl: ' (Ctrl/Cmd, new tab)', shift: ' (Shift, new window)', key: ' (Enter key)' };
+const stepPage = n => A.find(x => x.type === 'page' && x.step === n);
+const target = e => { const p = e.opens_step != null && stepPage(e.opens_step); return p ? '  → opened screen ' + p.step + ': ' + (p.title || p.url) : ''; };
+const what = e => e.type === 'click' ? 'Click ' + e.kind + ' "' + e.label + '"' + (HOW[e.how] || '') + target(e) : e.type === 'page' ? 'Page: ' + (e.title || e.url) : e.type === 'print' ? 'Print @' + e.print : 'Paused';
+const xy = e => e.position ? 'x ' + e.position.page_px.x + ', y ' + e.position.page_px.y : '';
+const more = e => e.type === 'click' ? [e.href && '→ ' + e.href, xy(e), e.selector].filter(Boolean).join(' · ')
+  : e.type === 'page' ? [e.url, e.opened_by_step != null ? 'opened by click ' + e.opened_by_step : ({ url: 'address typed or changed by the page', switch: 'switched tab or window', first: 'first screen' })[e.how]].filter(Boolean).join(' · ') : '';
+const pname = n => D.prints.find(p => p.name === n)?.file;
+// Each step shows the newest picture: its own, or the one before it on the same screen.
+let pic = null, scr = null; for (const e of E) { if (e.type === 'page') { scr = e; pic = e.screenshot || null; } else pic = e.screenshot || (e.type === 'print' && pname(e.print)) || pic; e.pic = pic; e.scr = scr; }
+// Click areas: clicks on the same screen less than 4% apart count as one area.
+const pages = E.filter(e => e.type === 'page');
+for (const p of [...pages, null]) {
+  const cs = E.filter(e => e.type === 'click' && e.scr === p && e.position), areas = [];
+  for (const c of cs) { const { x, y } = c.position.relative; let a = areas.find(a => Math.hypot(a.cx - x, a.cy - y) < .04); if (!a) areas.push(a = { cx: x, cy: y, list: [] }); a.list.push(c); a.cx = a.list.reduce((s, k) => s + k.position.relative.x, 0) / a.list.length; a.cy = a.list.reduce((s, k) => s + k.position.relative.y, 0) / a.list.length; }
+  for (const c of cs) c.area = areas.find(a => a.list.includes(c));
+}
+$('h').textContent = (D.project || 'Session') + ' - ' + E.length + ' steps'; document.title = 'Replay - ' + (D.project || 'Session');
+// ---- side list ----
+E.forEach(e => {
+  const d = document.createElement('div'); d.className = 's'; d.innerHTML = '<b></b><small></small>';
+  d.firstChild.textContent = (e.step != null ? e.step + '. ' : '') + fmt(e.t_ms) + '  (+' + sec(e.since_prev_ms) + ')  ' + what(e);
+  d.lastChild.textContent = more(e) + (e.area && e.area.list.length > 1 ? ' · ' + e.area.list.length + ' clicks in this area' : '');
+  d.onclick = () => seek(e.t_ms); e.row = d; $('list').append(d);
+});
+// ---- recording lanes ----
+const tick = (bar, e, left, top) => { const k = document.createElement('div'); k.className = 'k ' + e.type; k.style.left = left + '%'; if (top != null) k.style.top = top + 'px'; k.title = what(e) + ' ' + fmt(e.t_ms); k.onclick = ev => { ev.stopPropagation(); seek(e.t_ms); }; bar.append(k); };
+E.forEach(e => { if (e.type !== 'page') tick($('bar'), e, e.t_ms / end * 100, e.type === 'click' ? 32 : e.type === 'print' ? 60 : 4); });
+pages.forEach((p, i) => {
+  const to = pages[i + 1]?.t_ms ?? end, d = document.createElement('div'); d.className = 'scr'; d.style.left = p.t_ms / end * 100 + '%'; d.style.width = Math.max(.4, (to - p.t_ms) / end * 100) + '%';
+  d.textContent = p.title || p.url; d.title = p.step + '. ' + (p.title || '') + ' ' + p.url; p.seg = d; $('bar').append(d);
+  const c = p.opened_by_step != null && E.find(x => x.type === 'click' && x.step === p.opened_by_step);
+  if (c) { const l = document.createElementNS('http://www.w3.org/2000/svg', 'line'); [['x1', c.t_ms / end * 100 + '%'], ['y1', 34], ['x2', p.t_ms / end * 100 + '%'], ['y2', 24], ['stroke', '#ff5a4f'], ['stroke-width', 2]].forEach(([k, v]) => l.setAttribute(k, v)); $('links').append(l); }
+});
+// ---- real-time lane ----
+const w2t = w => { let b = A[0]; for (const e of A) if ((e.wall_ms || 0) <= w) b = e; return Math.min(b.t_ms + (['pause', 'stop'].includes(b.type) ? 0 : w - (b.wall_ms || 0)), end); };
+const t2w = t => { let b = A[0]; for (const e of A) if (e.t_ms <= t && !['pause', 'stop'].includes(e.type)) b = e; return (b.wall_ms || 0) + t - b.t_ms; };
+const real = w => new Date(Date.parse(A[0].at) + w).toLocaleTimeString();
+let ps = null; for (const e of A) { if (e.type === 'pause') ps = e.wall_ms; if ((e.type === 'resume' || e.type === 'stop') && ps !== null) { const g = document.createElement('div'); g.className = 'gap'; g.style.left = ps / wend * 100 + '%'; g.style.width = (e.wall_ms - ps) / wend * 100 + '%'; g.title = 'Paused ' + fmt(e.wall_ms - ps); $('wbar').append(g); ps = null; } }
+for (const e of A) if (['page', 'click', 'print', 'pause', 'start', 'resume', 'stop'].includes(e.type)) tick($('wbar'), e, (e.wall_ms || 0) / wend * 100);
+// ---- marks on the picture ----
+function marks(e) {
+  const m = $('marks'); m.replaceChildren(); if (!e?.pic) return;
+  const own = e.type === 'click' && e.screenshot === e.pic, cs = $('all').checked ? E.filter(c => c.type === 'click' && c.scr === e.scr && c.position && c.t_ms <= e.t_ms) : own ? [e] : [];
+  const areas = new Set(cs.map(c => c.area).filter(a => a && a.list.length > 1));
+  for (const a of areas) {
+    const xs = a.list.map(c => c.position.relative.x), ys = a.list.map(c => c.position.relative.y), pad = .012, d = document.createElement('div'); d.className = 'area';
+    const l = Math.min(...xs) - pad, t = Math.min(...ys) - pad; Object.assign(d.style, { left: l * 100 + '%', top: t * 100 + '%', width: (Math.max(...xs) + pad - l) * 100 + '%', height: (Math.max(...ys) + pad - t) * 100 + '%' });
+    const b = document.createElement('b'); b.textContent = a.list.length + ' clicks · ' + a.list.map(c => sec(c.t_ms)).join(', '); d.append(b); m.append(d);
+  }
+  for (const c of cs) {
+    const d = document.createElement('div'); d.className = 'mk' + (c === e ? ' now' : ' old'); d.style.left = c.position.relative.x * 100 + '%'; d.style.top = c.position.relative.y * 100 + '%';
+    if (c === e || !$('all').checked) { const b = document.createElement('b'); b.textContent = xy(c) + ' · ' + sec(c.t_ms); d.append(b); } m.append(d);
+  }
+}
+$('all').onchange = () => { cur = -2; show(); };
+// ---- playback ----
+let now = 0, playing = false, last = 0, cur = -1;
+function show() {
+  const i = E.findLastIndex(e => e.t_ms <= now), w = t2w(now); $('fill').style.width = now / end * 100 + '%'; $('wfill').style.width = w / wend * 100 + '%';
+  $('time').textContent = $('rt').textContent = fmt(now) + ' / ' + fmt(end); $('wt').textContent = real(w) + '  (' + fmt(w) + ' / ' + fmt(wend) + ')';
+  if (i === cur) return; cur = i; E.forEach(e => e.row.classList.remove('on')); const e = E[i];
+  pages.forEach(p => p.seg.classList.toggle('on', p === e?.scr));
+  if (!e) { $('img').hidden = true; $('none').hidden = true; $('marks').replaceChildren(); $('cap').textContent = 'Start'; return; }
+  e.row.classList.add('on'); e.row.scrollIntoView({ block: 'nearest' }); $('cap').textContent = (e.step != null ? e.step + '. ' : '') + what(e) + (more(e) ? '  ' + more(e) : '');
+  $('img').hidden = !e.pic; $('none').hidden = !!e.pic; const u = url(e.pic); if (u && $('img').getAttribute('src') !== u) $('img').src = u; marks(e);
+}
+function seek(t) { now = Math.max(0, Math.min(end, t)); show(); }
+function loop(ts) {
+  if (!playing) return; const sp = +$('speed').value;
+  if (sp === 0) { const n = E.find(e => e.t_ms > now); if (!n) return stop(); if (ts - last > 1200) { last = ts; seek(n.t_ms); } }
+  else { now += (ts - last) * sp; last = ts; if (now >= end) { now = end; show(); return stop(); } show(); }
+  requestAnimationFrame(loop);
+}
+const stop = () => { playing = false; $('play').textContent = 'Play'; };
+$('play').onclick = () => { playing = !playing; $('play').textContent = playing ? 'Pause' : 'Play'; if (playing) { if (now >= end) now = 0; last = performance.now(); requestAnimationFrame(loop); } };
+$('bar').onclick = e => { const r = $('bar').getBoundingClientRect(); seek((e.clientX - r.left) / r.width * end); };
+$('wbar').onclick = e => { const r = $('wbar').getBoundingClientRect(); seek(w2t((e.clientX - r.left) / r.width * wend)); };
+addEventListener('keydown', e => {
+  if (e.key === ' ') { e.preventDefault(); $('play').click(); }
+  if (e.key === 'ArrowRight') { const n = E.find(x => x.t_ms > now); if (n) seek(n.t_ms); }
+  if (e.key === 'ArrowLeft') { const p = E.filter(x => x.t_ms < now - 1); seek(p.length > 1 ? p[p.length - 2].t_ms : 0); }
+});
+show();
+})();
+</script></html>
