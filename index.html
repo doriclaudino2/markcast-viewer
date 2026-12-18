@@ -25,7 +25,7 @@ footer{grid-column:1/3;padding:10px 14px 14px;background:#1d2421}.lbl{font-size:
 .aud{position:absolute;bottom:0;height:4px;background:#b388ff;border-radius:2px}#au{font-size:12px;color:#b388ff}
 #msg{grid-column:1/3;padding:40px;text-align:center;color:#ccc}
 </style>
-<header><h1 id="h">Markcast</h1><label><input type="checkbox" id="all" checked> All clicks on this screen</label><a id="from" hidden target="_blank" rel="noopener" style="color:#b9a8ff;font-size:12px"></a><button id="edit" hidden title="Opens a copy in your Markcast extension. This link never changes.">Edit and continue</button><button id="copy" hidden>Copy link</button><button id="dl" hidden>Download .zip</button><span id="au" hidden>Audio</span><button id="play">Play</button><select id="speed"><option value="1">1x</option><option value="2">2x</option><option value="4">4x</option><option value="0">Skip waits</option></select><span id="time"></span></header>
+<header><h1 id="h">Markcast</h1><label><input type="checkbox" id="all" checked> All clicks on this screen</label><span id="code" hidden style="font:600 12px ui-monospace,monospace;padding:4px 8px;border-radius:6px"></span><a id="from" hidden target="_blank" rel="noopener" style="color:#b9a8ff;font-size:12px"></a><button id="edit" hidden title="Opens a copy in your Markcast extension. This link never changes.">Edit and continue</button><button id="copy" hidden>Copy link</button><button id="dl" hidden>Download .zip</button><span id="au" hidden>Audio</span><button id="play">Play</button><select id="speed"><option value="1">1x</option><option value="2">2x</option><option value="4">4x</option><option value="0">Skip waits</option></select><span id="time"></span></header>
 <section id="stage"><div id="wrap"><img id="img" alt=""><div id="marks"></div></div><div id="none" hidden>No picture for this step.</div><div id="cap"></div></section>
 <aside id="list"></aside>
 <footer><div class="lbl"><span>Recording time (pauses removed)</span><span id="rt"></span></div>
@@ -37,9 +37,9 @@ const $ = i => document.getElementById(i);
 // ---- load ----
 let D = window.MARKCAST, BASE = '', FILES = null;
 // Inside the extension's editor: the session comes from the editor page.
-if (!D && location.hash === '#embed') { const m = await new Promise(ok => addEventListener('message', e => { if (e.source === parent && e.data?.markcast) ok(e.data); })); D = m.doc; FILES = m.files; }
+if (!D && location.hash === '#embed') { const m = await new Promise(ok => addEventListener('message', e => { if (e.source === parent && e.data?.markcast) ok(e.data); })); D = m.doc; FILES = m.files; window.__range = m.range || null; }
 if (!D) {
-  const src = decodeURIComponent(location.hash.slice(1));
+  const [rawSrc, hq] = location.hash.slice(1).split('&h='), src = decodeURIComponent(rawSrc); window.__expect = hq || null;
   if (!/^https:\/\//.test(src)) { document.body.innerHTML = '<div id="msg">Open this page from a Markcast share link.</div>'; return; }
   BASE = src.replace(/\/?$/, '/');
   try { D = await (await fetch(BASE + 'session.json')).json(); } catch { document.body.innerHTML = '<div id="msg">Could not load this session. The link may be wrong or expired.</div>'; return; }
@@ -66,6 +66,20 @@ function makeZip(files) {
   e.setUint32(0, 0x06054b50, true); e.setUint16(8, files.length, true); e.setUint16(10, files.length, true); e.setUint32(12, size, true); e.setUint32(16, off, true);
   return new Blob([...parts, ...dir, e], { type: 'application/zip' });
 }
+// Verification: the link carries the expected code; the page recomputes SHA-256 of every file listed in manifest.json.
+if (BASE) (async () => {
+  const c = $('code'), paint = (txt, ok, tip) => { c.hidden = false; c.textContent = txt; c.title = tip; c.style.background = ok ? '#1f6f5466' : ok === false ? '#b3261e' : '#3b4641'; };
+  try {
+    const r = await fetch(BASE + 'manifest.json'); if (!r.ok) return paint('No code (older link)', null, 'This link was shared before verification codes existed.');
+    const m = await r.json(), hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join(''), sha = async b => hex(await crypto.subtle.digest('SHA-256', b));
+    paint('Code ' + m.code + ' · checking...', null, '');
+    const bad = [];
+    for (const [n, h] of Object.entries(m.files)) { const f = await fetch(url(n)); if (!f.ok || await sha(await f.arrayBuffer()) !== h) bad.push(n); }
+    const root = await sha(new TextEncoder().encode(Object.keys(m.files).sort().map(n => n + ':' + m.files[n]).join('\n')));
+    const ok = !bad.length && root === m.root && (!window.__expect || window.__expect === m.root);
+    paint('Code ' + m.code + (ok ? ' · Verified' : ' · Changed!'), ok, ok ? 'Every file matches the code made when this session was shared (SHA-256).' : 'Does not match: ' + (bad.join(', ') || 'the code in the link'));
+  } catch (e) { paint('Code: could not check', null, String(e)); }
+})();
 // Where this session was continued from (newest first), with a link to it.
 const prev = (D.continued_from || []).slice(-1)[0]; if (prev) { $('from').hidden = false; $('from').textContent = 'Continued from "' + (prev.project || 'session') + '"'; if (/^https:\/\//.test(prev.link)) $('from').href = prev.link; }
 // Edit and continue: only with the Markcast extension installed (it marks the page). The extension makes a copy; this link never changes.
@@ -182,7 +196,7 @@ function marks(e) {
 }
 $('all').onchange = () => { cur = -2; show(); };
 // ---- playback ----
-let now = 0, playing = false, last = 0, cur = -1;
+let now = 0, playing = false, last = 0, cur = -1, stopAt = null;
 function show() {
   const i = E.findLastIndex(e => e.t_ms <= now), w = t2w(now); $('fill').style.width = now / end * 100 + '%'; $('wfill').style.width = w / wend * 100 + '%';
   $('time').textContent = $('rt').textContent = fmt(now) + ' / ' + fmt(end); $('wt').textContent = real(w) + '  (' + fmt(w) + ' / ' + fmt(wend) + ')';
@@ -195,8 +209,8 @@ function show() {
 function seek(t) { now = Math.max(0, Math.min(end, t)); show(); syncAudio(); }
 function loop(ts) {
   if (!playing) return; const sp = +$('speed').value;
-  if (sp === 0) { const n = E.find(e => e.t_ms > now); if (!n) return stop(); if (ts - last > 1200) { last = ts; seek(n.t_ms); } }
-  else { now += (ts - last) * sp; last = ts; if (now >= end) { now = end; show(); return stop(); } show(); }
+  if (sp === 0) { const n = E.find(e => e.t_ms > now && e.t_ms < (stopAt ?? Infinity)); if (!n) { stopAt = null; return stop(); } if (ts - last > 1200) { last = ts; seek(n.t_ms); } }
+  else { now += (ts - last) * sp; last = ts; const lim = stopAt ?? end; if (now >= lim) { now = lim; show(); stopAt = null; return stop(); } show(); }
   syncAudio(); requestAnimationFrame(loop);
 }
 const stop = () => { playing = false; $('play').textContent = 'Play'; syncAudio(); };
@@ -209,5 +223,12 @@ addEventListener('keydown', e => {
   if (e.key === 'ArrowLeft') { const p = E.filter(x => x.t_ms < now - 1); seek(p.length > 1 ? p[p.length - 2].t_ms : 0); }
 });
 show();
+// Started from the editor's flow: play one screen (from its page until the next page) or everything.
+const R = window.__range;
+if (R) {
+  const p = R.page && A.find(e => e.id === R.page), i = p ? pages.indexOf(p) : -1;
+  if (p) { seek(p.t_ms); stopAt = pages[i + 1]?.t_ms ?? end; } else seek(0);
+  $('play').click();
+}
 })();
 </script></html>
