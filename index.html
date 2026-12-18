@@ -131,7 +131,7 @@ function ruler(el, total, label) {
 }
 ruler($('rax'), end, v => fmt(v).slice(0, 5));
 ruler($('wax'), wend, (v, first) => (first ? day(v) + ' ' : '') + real(v));
-let ps = null; for (const e of A) { if (e.type === 'pause') ps = e.wall_ms; if ((e.type === 'resume' || e.type === 'stop') && ps !== null) { const g = document.createElement('div'); g.className = 'gap'; g.style.left = ps / wend * 100 + '%'; g.style.width = (e.wall_ms - ps) / wend * 100 + '%'; g.title = 'Paused ' + fmt(e.wall_ms - ps); $('wbar').append(g); ps = null; } }
+let ps = null; for (const e of A) { if ((e.type === 'pause' || e.type === 'stop') && ps === null) ps = e.wall_ms; if (e.type === 'resume' && ps !== null) { const g = document.createElement('div'); g.className = 'gap'; g.style.left = ps / wend * 100 + '%'; g.style.width = (e.wall_ms - ps) / wend * 100 + '%'; g.title = 'Paused ' + fmt(e.wall_ms - ps); $('wbar').append(g); ps = null; } }
 for (const e of A) if (['page', 'click', 'print', 'pause', 'start', 'resume', 'stop'].includes(e.type)) tick($('wbar'), e, (e.wall_ms || 0) / wend * 100);
 // ---- marks on the picture ----
 function marks(e) {
