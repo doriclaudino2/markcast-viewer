@@ -93,7 +93,7 @@ const pages = E.filter(e => e.type === 'page'); if (!pages.length || E[0] !== pa
 let scr = pages[0], pic = null;
 for (const e of E) {
   if (e.type === 'page') { scr = e; pic = e.screenshot || pic; }
-  else pic = e.screenshot || (e.type === 'print' && !genShot(e.print) && D.prints.find(p => p.name === e.print)?.file) || pic;
+  else pic = e.screenshot || (e.type === 'print' && D.prints.find(p => p.name === e.print)?.file) || pic;
   e.scr = scr; e.pic = pic;
 }
 pages.forEach((p, i) => { p.n = i + 1; p.to = pages[i + 1]?.t_ms ?? end; p.items = E.filter(e => e.scr === p && e !== p); if (!p.pic) p.pic = p.screenshot || p.items.find(e => e.pic)?.pic || null; });
@@ -173,10 +173,10 @@ function render() {
   // marks: every click on this screen so far; the newest one pulses
   const m = $('marks'); m.replaceChildren(); if (!u) return;
   for (const c of E.filter(c => c.type === 'click' && c.position && c.scr === e.scr && c.t_ms <= e.t_ms && c.pic === e.pic)) {
-    const d = el('div', 'mk' + (c === e ? ' now' : ' old')); d.style.left = c.position.relative.x * 100 + '%'; d.style.top = c.position.relative.y * 100 + '%';
+    const d = el('div', 'mk' + (c === e ? ' now' : ' old')); if (c === e) for (let k = 0; k < 8; k++) { const r = el('i'); r.style.setProperty('--a', k * 45 + 'deg'); d.append(r); } d.style.left = c.position.relative.x * 100 + '%'; d.style.top = c.position.relative.y * 100 + '%';
     if (c === e) d.append(el('b', null, `${xy(c)} · ${real(c)}`)); m.append(d);
     if (c.drag_from) { const NS = 'http://www.w3.org/2000/svg', s = document.createElementNS(NS, 'svg'), l = document.createElementNS(NS, 'line'); s.setAttribute('style', 'position:absolute;inset:0;width:100%;height:100%;overflow:visible');
-      [['x1', c.drag_from.relative.x * 100 + '%'], ['y1', c.drag_from.relative.y * 100 + '%'], ['x2', c.position.relative.x * 100 + '%'], ['y2', c.position.relative.y * 100 + '%'], ['stroke', '#ff3b30'], ['stroke-width', 3], ['stroke-dasharray', '6 4']].forEach(([k, v]) => l.setAttribute(k, v)); s.append(l); m.append(s); }
+      [['x1', c.drag_from.relative.x * 100 + '%'], ['y1', c.drag_from.relative.y * 100 + '%'], ['x2', c.position.relative.x * 100 + '%'], ['y2', c.position.relative.y * 100 + '%'], ['stroke', '#38bdf8'], ['stroke-width', 3], ['stroke-dasharray', '6 4']].forEach(([k, v]) => l.setAttribute(k, v)); s.append(l); m.append(s); }
   }
 }
 const seek = t => { now = Math.max(R.from, Math.min(R.to, t)); skipping = null; $('idle').hidden = true; render(); };
