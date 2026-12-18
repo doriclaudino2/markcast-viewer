@@ -79,14 +79,14 @@ if (BASE) {
 
 const url = p => p && (FILES ? FILES[p] : BASE ? BASE + p.split('/').map(encodeURIComponent).join('/') : p);
 // ---- session data ----
-const A = D.events, E = A.filter(e => ['page', 'click', 'print', 'pause'].includes(e.type)), end = Math.max(1, ...A.map(e => e.t_ms));
+const A = D.events, E = A.filter(e => ['page', 'click', 'print', 'pause', 'scroll'].includes(e.type)), end = Math.max(1, ...A.map(e => e.t_ms));
 const fmt = ms => { const s = Math.floor(ms / 1000); return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0'); };
 const sec = ms => ms < 60000 ? (ms / 1000).toFixed(ms < 10000 ? 1 : 0) + 's' : fmt(ms);
 const real = e => new Date(e.at).toLocaleTimeString();
 const HOW = { double: 'double click', drag: 'drag', select: 'text selection', middle: 'new tab', ctrl: 'new tab', shift: 'new window', key: 'Enter key' };
 const KIND = { link: 'link', button: 'button', field: 'field', area: 'page area' };
 const genShot = n => D.raw?.shots?.find(s => s.name === n)?.auto;
-const what = e => e.type === 'click' ? `${e.how && HOW[e.how] ? HOW[e.how][0].toUpperCase() + HOW[e.how].slice(1) : 'Click'} on ${KIND[e.kind] || 'page area'} "${e.label || '-'}"` : e.type === 'page' ? `Opened ${e.title || e.url}` : e.type === 'print' ? `Print @${e.print}${genShot(e.print) ? ' (generated)' : ''}` : 'Paused';
+const what = e => e.type === 'click' ? `${e.how && HOW[e.how] ? HOW[e.how][0].toUpperCase() + HOW[e.how].slice(1) : 'Click'} on ${KIND[e.kind] || 'page area'} "${e.label || '-'}"` : e.type === 'page' ? `Opened ${e.title || e.url}` : e.type === 'scroll' ? `Scrolled ${e.direction} ${Math.abs(e.delta_px)}px · ${e.from_pct}% → ${e.to_pct}% of the page` : e.type === 'print' ? `Print @${e.print}${genShot(e.print) ? ' (generated)' : ''}` : 'Paused';
 const xy = e => e.position ? `x ${e.position.page_px.x}, y ${e.position.page_px.y}` : '';
 // Screens: every page starts one; events before the first page go to a screen of their own.
 const pages = E.filter(e => e.type === 'page'); if (!pages.length || E[0] !== pages[0]) pages.unshift({ type: 'page', t_ms: 0, at: A[0]?.at, title: 'Start', url: '', step: null, how: 'first', synthetic: true });
@@ -171,6 +171,11 @@ function render() {
   const u = url(e.pic); $('img').hidden = !u; $('noimg').hidden = !!u; if (u && $('img').getAttribute('src') !== u) $('img').src = u;
   const cap = $('cap'); cap.replaceChildren(el('b', null, (e.step != null ? e.step + '. ' : '') + what(e)), el('small', null, [xy(e), e.selected_text && `"${e.selected_text}"`, e.href && '→ ' + e.href, real(e) + ' · rec ' + fmt(e.t_ms)].filter(Boolean).join(' · ')));
   // marks: every click on this screen so far; the newest one pulses
+  const g = $('gauge'), lastS = ev.slice(0, i + 1).filter(x => x.type === 'scroll' && x.scr === e.scr).pop();
+  g.hidden = !lastS; if (lastS) { const th = $('gthumb'), vh = Math.max(8, Math.min(100, lastS.view_h / lastS.page_h * 100));
+    th.style.height = vh + '%'; th.style.transition = 'none'; th.style.top = lastS.from_pct * (100 - vh) / 100 + '%'; th.offsetHeight;
+    th.style.transition = e === lastS ? 'top .9s ease-in-out' : 'none'; th.style.top = lastS.to_pct * (100 - vh) / 100 + '%';
+    $('garrow').textContent = e === lastS ? (lastS.direction === 'down' ? '↓' : '↑') : ''; }
   const m = $('marks'); m.replaceChildren(); if (!u) return;
   for (const c of E.filter(c => c.type === 'click' && c.position && c.scr === e.scr && c.t_ms <= e.t_ms && c.pic === e.pic)) {
     const d = el('div', 'mk' + (c === e ? ' now' : ' old')); if (c === e) for (let k = 0; k < 8; k++) { const r = el('i'); r.style.setProperty('--a', k * 45 + 'deg'); d.append(r); } d.style.left = c.position.relative.x * 100 + '%'; d.style.top = c.position.relative.y * 100 + '%';

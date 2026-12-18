@@ -24,8 +24,10 @@ button{font:inherit;border-radius:8px;border:1px solid #c3ccc7;background:#fff;c
 .mk b{position:absolute;left:22px;top:-6px;white-space:nowrap;font:600 11.5px system-ui;background:#0c4a6eee;color:#e0f2fe;padding:3px 7px;border-radius:5px;border:1px dashed #38bdf8}
 #cap{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);max-width:min(900px,90%);background:#000d;padding:9px 14px;border-radius:8px;text-align:center}#cap small{display:block;color:#aab;font-size:12px;margin-top:2px}
 #idle{position:absolute;left:50%;top:22px;transform:translateX(-50%);background:#f2b632;color:#111;font-weight:600;padding:8px 14px;border-radius:20px;box-shadow:0 4px 14px #0006}#idle[hidden]{display:none}
+#gauge{position:absolute;right:22px;top:50%;transform:translateY(-50%);width:12px;height:min(60%,360px);border:2px dashed #38bdf8;border-radius:8px;background:#0c4a6e55}#gauge[hidden]{display:none}#gthumb{position:absolute;left:1px;right:1px;background:#38bdf8;border-radius:5px}#garrow{position:absolute;left:-30px;top:50%;transform:translateY(-50%);color:#38bdf8;font-size:22px;animation:bob .6s ease-in-out infinite alternate}@keyframes bob{to{margin-top:6px}}
+.acts li.scroll::before{background:#0369a1}
 #pbot{padding:10px 16px 16px;display:grid;gap:8px}#ctl{display:flex;align-items:center;gap:8px}#ctl label{display:flex;gap:6px;align-items:center;font-size:13px;color:#ccd}#ptime{margin-left:auto;font-variant-numeric:tabular-nums;font-size:13px;color:#ccd}
-#bar{position:relative;height:10px;background:#2b3330;border-radius:5px;cursor:pointer}#fill{position:absolute;inset:0 auto 0 0;background:#1f6f54;border-radius:5px}.k{position:absolute;top:-3px;width:3px;height:16px;margin-left:-1px;border-radius:2px;background:#ff5a4f}.k.page{background:#5ab0ff}.k.print{background:#f2b632}.k.pause{background:#888}
+#bar{position:relative;height:10px;background:#2b3330;border-radius:5px;cursor:pointer}#fill{position:absolute;inset:0 auto 0 0;background:#1f6f54;border-radius:5px}.k{position:absolute;top:-3px;width:3px;height:16px;margin-left:-1px;border-radius:2px;background:#ff5a4f}.k.page{background:#5ab0ff}.k.print{background:#f2b632}.k.pause{background:#888}.k.scroll{background:#38bdf8}
 #msg{margin:auto;padding:40px;color:#5a6661}
 </style>
 <header><h1 id="h">Markcast</h1><span id="code" hidden></span><a id="from" hidden target="_blank" rel="noopener"></a>
@@ -33,7 +35,7 @@ button{font:inherit;border-radius:8px;border:1px solid #c3ccc7;background:#fff;c
 <main id="flow"><svg id="links"></svg></main>
 <section id="player" hidden role="dialog" aria-label="Session player">
  <div id="ptop"><span id="ptitle"></span><button id="close" aria-label="Close">✕ Close</button></div>
- <div id="stage"><div id="wrap"><img id="img" alt=""><div id="marks"></div></div><div id="noimg" hidden>No picture for this moment.</div><div id="idle" hidden></div><div id="cap"></div></div>
+ <div id="stage"><div id="wrap"><img id="img" alt=""><div id="marks"></div></div><div id="noimg" hidden>No picture for this moment.</div><div id="idle" hidden></div><div id="gauge" hidden title="Where the page was scrolled"><div id="gthumb"></div><b id="garrow"></b></div><div id="cap"></div></div>
  <div id="pbot"><div id="bar"><div id="fill"></div></div>
   <div id="ctl"><button id="prev" title="Previous action (←)">⏮</button><button id="pp" class="main" title="Play / pause (space)">▶</button><button id="next" title="Next action (→)">⏭</button>
    <select id="speed" title="Speed"><option value="1">1x</option><option value="2">2x</option><option value="4">4x</option></select>
