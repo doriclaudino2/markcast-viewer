@@ -1,5 +1,29 @@
 // Markcast session viewer: the flow of screens, and a player that plays them like a video.
 (async () => {
+// Infinite-canvas camera: Ctrl+wheel or pinch zooms around the cursor, wheel or dragging the background pans.
+// Only the camera moves (one transform on the inner layer); cards keep their places.
+function zoomify(view, inner, st, onMove) {
+  st.s ??= 1; st.x ??= 0; st.y ??= 0; const goal = { ...st }; let raf = 0;
+  const apply = () => { inner.style.transform = `translate(${st.x}px,${st.y}px) scale(${st.s})`; onMove?.(st); };
+  const ease = () => { raf = 0; let done = true;
+    for (const k of ['s', 'x', 'y']) { const d = goal[k] - st[k]; if (Math.abs(d) > (k === 's' ? 1e-4 : .3)) { st[k] += d * .25; done = false; } else st[k] = goal[k]; }
+    apply(); if (!done) raf = requestAnimationFrame(ease); };
+  const go = () => { if (!raf) raf = requestAnimationFrame(ease); };
+  const zoomAt = (f, cx, cy) => { const s = Math.min(4, Math.max(.2, goal.s * f)), r = s / goal.s; goal.x = cx - (cx - goal.x) * r; goal.y = cy - (cy - goal.y) * r; goal.s = s; go(); };
+  view.addEventListener('wheel', e => { const l = !e.ctrlKey && e.target.closest?.('.acts,.ftl'); if (l && l.scrollHeight > l.clientHeight + 1) return; e.preventDefault(); const r = view.getBoundingClientRect();
+    if (e.ctrlKey || e.metaKey) zoomAt(Math.exp(-e.deltaY * .0025), e.clientX - r.left, e.clientY - r.top);
+    else { goal.x -= e.shiftKey ? e.deltaY : e.deltaX; goal.y -= e.shiftKey ? 0 : e.deltaY; go(); } }, { passive: false });
+  let drag = null;
+  view.addEventListener('pointerdown', e => { if (e.button || e.target.closest('button,a,li,input,img,.card,.fcard,.zbar')) return; drag = { x: e.clientX, y: e.clientY, gx: goal.x, gy: goal.y }; view.setPointerCapture(e.pointerId); view.style.cursor = 'grabbing'; });
+  view.addEventListener('pointermove', e => { if (!drag) return; goal.x = drag.gx + e.clientX - drag.x; goal.y = drag.gy + e.clientY - drag.y; st.x = goal.x; st.y = goal.y; apply(); });
+  view.addEventListener('pointerup', () => { drag = null; view.style.cursor = ''; });
+  const bar = document.createElement('div'); bar.className = 'zbar';
+  const b = (t, tip, f) => { const x = document.createElement('button'); x.textContent = t; x.title = tip; x.onclick = f; bar.append(x); };
+  const mid = () => { const r = view.getBoundingClientRect(); return [r.width / 2, r.height / 2]; };
+  b('−', 'Zoom out (Ctrl + wheel)', () => zoomAt(1 / 1.3, ...mid())); b('+', 'Zoom in (Ctrl + wheel)', () => zoomAt(1.3, ...mid()));
+  b('⤢', 'Fit everything', () => { const r = view.getBoundingClientRect(), w = inner.scrollWidth, h = inner.scrollHeight, s = Math.min(1.5, Math.max(.2, Math.min(r.width / w, r.height / h) * .95)); goal.s = s; goal.x = (r.width - w * s) / 2; goal.y = Math.max(0, (r.height - h * s) / 2); go(); });
+  apply(); return bar;
+}
 const $ = i => document.getElementById(i);
 // ---- load ----
 let D = window.MARKCAST, BASE = '', FILES = null;
@@ -79,21 +103,21 @@ if (BASE) {
 
 const url = p => p && (FILES ? FILES[p] : BASE ? BASE + p.split('/').map(encodeURIComponent).join('/') : p);
 // ---- session data ----
-const A = D.events, E = A.filter(e => ['page', 'click', 'print', 'pause', 'scroll', 'frame'].includes(e.type)), end = Math.max(1, ...A.map(e => e.t_ms));
+const A = D.events, E = A.filter(e => ['page', 'click', 'print', 'pause', 'scroll', 'frame', 'idle'].includes(e.type)), end = Math.max(1, ...A.map(e => e.t_ms));
 const fmt = ms => { const s = Math.floor(ms / 1000); return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0'); };
 const sec = ms => ms < 60000 ? (ms / 1000).toFixed(ms < 10000 ? 1 : 0) + 's' : fmt(ms);
 const real = e => new Date(e.at).toLocaleTimeString();
 const HOW = { double: 'double click', drag: 'drag', select: 'text selection', middle: 'new tab', ctrl: 'new tab', shift: 'new window', key: 'Enter key' };
 const KIND = { link: 'link', button: 'button', field: 'field', area: 'page area' };
 const genShot = n => D.raw?.shots?.find(s => s.name === n)?.auto;
-const what = e => e.type === 'click' ? `${e.how && HOW[e.how] ? HOW[e.how][0].toUpperCase() + HOW[e.how].slice(1) : 'Click'} on ${KIND[e.kind] || 'page area'} "${e.label || '-'}"` : e.type === 'page' ? `Opened ${e.title || e.url}` : e.type === 'frame' ? `Screen changing${e.direction ? ' · scrolling ' + e.direction : ''}` : e.type === 'scroll' ? `Scrolled ${e.direction} ${Math.abs(e.delta_px)}px · ${e.from_pct}% → ${e.to_pct}% of the page` : e.type === 'print' ? `Print @${e.print}${genShot(e.print) ? ' (generated)' : ''}` : 'Paused';
+const what = e => e.type === 'click' ? `${e.how && HOW[e.how] ? HOW[e.how][0].toUpperCase() + HOW[e.how].slice(1) : 'Click'} on ${KIND[e.kind] || 'page area'} "${e.label || '-'}"` : e.type === 'page' ? `Opened ${e.title || e.url}` : e.type === 'idle' ? `Idle ${sec(e.duration_ms)}` : e.type === 'frame' ? `Screen changing${e.direction ? ' · scrolling ' + e.direction : ''}` : e.type === 'scroll' ? `Scrolled ${e.direction} ${Math.abs(e.delta_px)}px · ${e.from_pct}% → ${e.to_pct}% of the page` : e.type === 'print' ? `Print @${e.print}${genShot(e.print) ? ' (generated)' : ''}` : 'Paused';
 const xy = e => e.position ? `x ${e.position.page_px.x}, y ${e.position.page_px.y}` : '';
 // Screens: every page starts one; events before the first page go to a screen of their own.
 const pages = E.filter(e => e.type === 'page'); if (!pages.length || E[0] !== pages[0]) pages.unshift({ type: 'page', t_ms: 0, at: A[0]?.at, title: 'Start', url: '', step: null, how: 'first', synthetic: true });
 let scr = pages[0], pic = null;
 for (const e of E) {
   if (e.type === 'page') { scr = e; pic = e.screenshot || pic; }
-  else pic = e.screenshot || (e.type === 'print' && D.prints.find(p => p.name === e.print)?.file) || pic;
+  else if (!(e.type === 'frame' && e.in_strip)) pic = e.screenshot || (e.type === 'print' && D.prints.find(p => p.name === e.print)?.file) || pic;
   e.scr = scr; e.pic = pic;
 }
 pages.forEach((p, i) => { p.n = i + 1; p.to = pages[i + 1]?.t_ms ?? end; p.items = E.filter(e => e.scr === p && e !== p); if (!p.pic) p.pic = p.screenshot || p.items.find(e => e.pic)?.pic || null; });
@@ -121,12 +145,13 @@ const cards = pages.map(p => {
   if (!p.items.some(e => e.type !== 'frame')) ol.append(el('li', 'pause', 'No actions on this screen.'));
   c.append(ol); c.dataset.n = p.n; p.card = c; return c;
 });
-$('flow').append(...cards);
+const fin = el('div'); fin.id = 'fin'; fin.append($('links'), ...cards); $('flow').append(fin);
+const vcam = {}; $('flow').append(zoomify($('flow'), fin, vcam));
 // Arrows: from the click that opened a screen; dashed from the card before when no click did.
 function links() {
-  const g = $('flow'), svg = $('links'), o = g.getBoundingClientRect(), NS = 'http://www.w3.org/2000/svg';
+  const g = $('fin'), svg = $('links'), o = g.getBoundingClientRect(), z = vcam.s || 1, NS = 'http://www.w3.org/2000/svg';
   svg.setAttribute('width', g.scrollWidth); svg.setAttribute('height', g.scrollHeight); svg.replaceChildren();
-  const box = n => { const r = n.getBoundingClientRect(); return { l: r.left - o.left + g.scrollLeft, r: r.right - o.left + g.scrollLeft, m: r.top - o.top + g.scrollTop + r.height / 2 }; };
+  const box = n => { const r = n.getBoundingClientRect(); return { l: (r.left - o.left) / z, r: (r.right - o.left) / z, m: (r.top - o.top + r.height / 2) / z }; };
   pages.forEach((p, i) => {
     if (!i) return; const by = p.opened_by_step != null && pages[i - 1].card.querySelector(`li[data-step="${p.opened_by_step}"]`) || [...g.querySelectorAll(`li[data-step="${p.opened_by_step}"]`)][0];
     const a = box(by || pages[i - 1].card.querySelector('header')), b = box(p.card.querySelector('header')), mid = (a.r + b.l) / 2, cls = by ? '' : 'dash';
@@ -134,6 +159,29 @@ function links() {
   });
 }
 requestAnimationFrame(links); addEventListener('resize', links);
+// ---- simple view (the default for a shared link): the marked photos in order, each with what its marks say ----
+const EMBED_PAGE = location.hash === '#embed';
+const PR = (D.prints || []).filter(p => p.file).sort((a, b) => String(a.at).localeCompare(String(b.at)));
+function drawSimple() {
+  const box = $('simple'); if (box.dataset.done) return; box.dataset.done = 1; $('sgen').textContent = D.comment || '';
+  PR.forEach((p, i) => {
+    const c = el('section', 'sp'), h = el('header'); h.append(el('b', null, `${i + 1} / ${PR.length} · ${p.title || '@' + p.name}`));
+    if (p.url) h.append(el('small', null, p.url)); if (p.at) h.append(el('small', null, `@${p.name} · ${new Date(p.at).toLocaleString()}`)); c.append(h);
+    const pic = el('div', 'pic'), im = el('img'); im.src = url(p.file); im.alt = p.title || p.name; im.loading = 'lazy'; im.title = 'Click to see it full size';
+    im.onclick = () => im.classList.toggle('big'); pic.append(im); c.append(pic);
+    if (p.caption) c.append(el('p', 'capt', p.caption));
+    const said = (p.marks || []).filter(m => m.text || m.note);
+    if (said.length) { const ol = el('ol'); for (const m of said) { const li = el('li'); li.append(el('i', null, m.n), el('span', null, [m.text, m.note].filter(Boolean).join(' — '))); ol.append(li); } c.append(ol); }
+    else if (p.marks?.length) c.append(el('p', 'capt', `${p.marks.length} mark${p.marks.length > 1 ? 's' : ''} on the photo, no description.`));
+    box.append(c);
+  });
+}
+function view(v) {
+  const s = v === 'simple'; $('simple').hidden = !s; $('flow').hidden = s; $('playall').hidden = s;
+  $('vsimple').setAttribute('aria-pressed', s); $('vflow').setAttribute('aria-pressed', !s); if (s) drawSimple(); else requestAnimationFrame(links);
+}
+if (PR.length && !EMBED_PAGE) { $('views').hidden = false; $('vsimple').onclick = () => view('simple'); $('vflow').onclick = () => view('flow'); view(location.search.includes('view=flow') ? 'flow' : 'simple'); }
+
 $('playall').onclick = () => openPlayer(0, end);
 // ---- player: plays the screens like a video; long waits are skipped and named ----
 const IDLE = 2000, DWELL = 1200; let R = { from: 0, to: end }, now = 0, playing = false, last = 0, skipping = null, curIdx = -2;
@@ -141,16 +189,21 @@ const inR = () => E.filter(e => e.t_ms >= R.from && e.t_ms <= R.to);
 function openPlayer(from, to, at) {
   R = { from, to }; $('player').hidden = false; $('ptitle').textContent = from === 0 && to === end ? 'Whole session' : `Screen ${pages.find(p => p.t_ms === from)?.n ?? ''}: ${pages.find(p => p.t_ms === from)?.title || ''}`;
   const bar = $('bar'); bar.querySelectorAll('.k').forEach(k => k.remove());
-  for (const e of inR().filter(e => e.type !== 'frame')) { const k = el('div', 'k ' + e.type); k.style.left = (e.t_ms - R.from) / Math.max(1, R.to - R.from) * 100 + '%'; k.title = what(e); bar.append(k); }
+  for (const e of inR().filter(e => e.type !== 'frame' || e.key)) { const k = el('div', 'k ' + (e.type === 'frame' ? 'key' : e.type)); k.style.left = (e.t_ms - R.from) / Math.max(1, R.to - R.from) * 100 + '%'; k.title = what(e); bar.append(k); }
   now = at ?? from; skipping = null; curIdx = -2; render(); play();
 }
 function close() { pause(); $('player').hidden = true; }
-const play = () => { if (now >= R.to) now = R.from; playing = true; $('pp').textContent = '⏸'; last = performance.now(); requestAnimationFrame(loop); };
-const pause = () => { playing = false; $('pp').textContent = '▶'; skipping = null; $('idle').hidden = true; $('scrollb').hidden = true; };
+const play = () => { if (now >= R.to) now = R.from; pin = null; playing = true; $('pp').textContent = '⏸'; $('editf').hidden = true; last = performance.now(); requestAnimationFrame(loop); };
+const pause = () => { playing = false; $('pp').textContent = '▶'; skipping = null; $('idle').hidden = true; $('scrollb').hidden = true;
+  // Inside the editor: tell it which frame is on screen, so it selects it; offer Edit for that frame.
+  const f = curFrame(); if (EMBED) { parent.postMessage({ markcast: 'paused', id: f?.id || null, t: now }, '*'); $('editf').hidden = !f; } };
+const EMBED = location.hash === '#embed';
+// The frame on screen now: the last frame up to this moment (on this screen), else the screen's own picture event.
+const curFrame = () => { const e = E.filter(x => x.t_ms <= now).pop(); return A.filter(x => x.type === 'frame' && x.t_ms <= now && x.scr === e?.scr && x.screenshot).pop() || null; };
 function loop(ts) {
   if (!playing) return; const dt = ts - last; last = ts;
-  const ev = inR(), prev = ev.filter(e => e.t_ms <= now).pop(), next = ev.find(e => e.t_ms > now), prevT = prev?.t_ms ?? R.from;
-  if (skipping) { $('idle').textContent = `⏸ Idle for ${sec(skipping.gap)} · skipping in ${Math.max(0, (skipping.until - ts) / 1000).toFixed(1)}s`; if (ts >= skipping.until) { now = skipping.to; skipping = null; $('idle').hidden = true; } }
+  const ev = inR(), prev = ev.filter(e => e.t_ms <= now).pop(), next = ev.find(e => e.t_ms > now), prevT = prev ? prev.t_ms + (prev.type === 'idle' ? prev.duration_ms : 0) : R.from;
+  if (skipping) { $('idle').textContent = `⏸ Idle ${sec(skipping.gap)} · skipping in ${Math.max(0, (skipping.until - ts) / 1000).toFixed(1)}s`; if (ts >= skipping.until) { now = skipping.to; skipping = null; $('idle').hidden = true; } }
   else {
     // Scrolling stretch: a run of scroll events and scrolling frames close together. Fast-forward it (x4) when asked.
     const isS = x => x && (x.type === 'scroll' || (x.type === 'frame' && x.direction));
@@ -165,7 +218,12 @@ function loop(ts) {
     const sb = $('scrollb'); sb.hidden = !run;
     if (run) sb.textContent = `${ff ? '⏩ ' : ''}${run.dir === 'down' ? '↓ Scrolling down' : '↑ Scrolling up'} · ${run.n} scroll${run.n > 1 ? 's' : ''} · ${run.secs.toFixed(1)}s${ff ? ' · x4' : ''}`;
     const gapAhead = (next?.t_ms ?? R.to) - now, gap = (next?.t_ms ?? R.to) - prevT;
-    if (gap > IDLE + DWELL && now - prevT > DWELL && gapAhead > 500) {
+    const idl = ev.filter(x => x.type === 'idle' && x.t_ms <= now && now < x.t_ms + x.duration_ms).pop();
+    if (idl) {
+      const left = idl.t_ms + idl.duration_ms - now;
+      if ($('skip').checked && left > 600) { skipping = { until: ts + 1300, to: idl.t_ms + idl.duration_ms - 300, gap: idl.duration_ms }; $('idle').hidden = false; }
+      else { $('idle').textContent = `⏸ Idle ${sec(idl.duration_ms)} · ${sec(now - idl.t_ms)} passed`; $('idle').hidden = false; }
+    } else if (gap > IDLE + DWELL && now - prevT > DWELL && gapAhead > 500) {
       if ($('skip').checked) { skipping = { until: ts + 1300, to: Math.max(now, (next?.t_ms ?? R.to) - 400), gap }; $('idle').hidden = false; }
       else { $('idle').textContent = `⏸ Idle ${sec(now - prevT)} of ${sec(gap)}`; $('idle').hidden = false; }
     } else if (!$('skip').checked) $('idle').hidden = true;
@@ -173,35 +231,136 @@ function loop(ts) {
   if (now >= R.to) { now = R.to; render(); pause(); $('cap').innerHTML = '<b>End</b>'; return; }
   render(); requestAnimationFrame(loop);
 }
+let lastSent = null;
+const onScreen = () => { const e = E.filter(x => x.t_ms <= now).pop(); return A.filter(x => x.t_ms <= now && x.scr === e?.scr && (x.type === 'frame' && x.screenshot || x.type === 'print' && genShot(x.print))).pop() || null; };
+// Marks stay on top while the pictures change under them: each one is kept (by id) and only moved; it fades in, and fades out 2.5 s later.
+const KEEP = 2500;
+function syncMk(box, items) {
+  const keep = new Set();
+  for (const it of items) { let d = box.querySelector(`:scope>[data-k="${it.k}"]`);
+    if (!d) { d = it.make(); d.dataset.k = it.k; d.classList.add('in'); box.append(d); }
+    d.classList.remove('gone'); d.classList.toggle('old', !it.fresh); d.classList.toggle('now', it.fresh && d.classList.contains('now'));
+    if (it.x != null) { d.style.left = it.x; d.style.top = it.y; } keep.add(it.k); }
+  for (const d of [...box.children]) if (!keep.has(d.dataset.k) && !d.classList.contains('gone')) { d.classList.add('gone'); setTimeout(() => d.classList.contains('gone') && d.remove(), 450); }
+}
+function mkDot(c, fresh) { const d = el('div', 'mk' + (fresh ? ' now' : '')); if (fresh) { for (let q = 0; q < 8; q++) { const r = el('i'); r.style.setProperty('--a', q * 45 + 'deg'); d.append(r); } d.append(el('b', null, `${xy(c)} · ${real(c)}`)); } return d; }
+function sendFrame() { if (!EMBED) return; const f = pin || onScreen(); if (f?.id !== lastSent) { lastSent = f?.id; parent.postMessage({ markcast: 'onscreen', id: f?.id || null }, '*'); } }
 function render() {
   const ev = inR(), i = ev.findLastIndex(e => e.t_ms <= now), e = ev[i] || ev[0], span = Math.max(1, R.to - R.from);
   $('fill').style.width = (now - R.from) / span * 100 + '%';
   const w = e ? Date.parse(e.at) + (now - e.t_ms) : null;
   $('ptime').textContent = `${fmt(now - R.from)} / ${fmt(span)}${w ? ' · ' + new Date(w).toLocaleTimeString() : ''}`;
+  drawStrip(e); sendFrame(); drawMarks(e);
   if (i === curIdx) return; curIdx = i; if (!e) return;
-  const u = url(e.pic); $('img').hidden = !u; $('noimg').hidden = !!u; if (u && $('img').getAttribute('src') !== u) { const im = $('img'); im.src = u; im.style.animation = 'none'; im.offsetHeight; im.style.animation = 'fadein .35s ease-out'; }
+  const cf = !stripOf && !(e.type === 'print' && !genShot(e.print)) ? curFrame() : null;
+  const u = url(pin ? pin.screenshot : cf && cf.t_ms >= (E.filter(x => x.pic === e.pic && x.t_ms <= now)[0]?.t_ms ?? 0) ? cf.screenshot : e.pic); $('img').hidden = !u; $('noimg').hidden = !!u; if (u && $('img').getAttribute('src') !== u) { const im = $('img'), old = $('imgold'), prev = im.getAttribute('src'); if (prev) { old.src = prev; old.hidden = false; old.style.animation = 'none'; old.offsetHeight; old.style.animation = 'xfade .2s linear forwards'; } im.src = u; }
   const dh = $('dirhint'); dh.hidden = !(e.type === 'frame' && e.direction); dh.textContent = e.direction === 'down' ? '↓' : '↑';
   const cap = $('cap'); cap.replaceChildren(el('b', null, (e.step != null ? e.step + '. ' : '') + what(e)), el('small', null, [xy(e), e.selected_text && `"${e.selected_text}"`, e.href && '→ ' + e.href, real(e) + ' · rec ' + fmt(e.t_ms)].filter(Boolean).join(' · ')));
   // marks: every click on this screen so far; the newest one pulses
   const g = $('gauge'), lastS = ev.slice(0, i + 1).filter(x => x.type === 'scroll' && x.scr === e.scr).pop();
-  g.hidden = !lastS; if (lastS) { const th = $('gthumb'), vh = Math.max(8, Math.min(100, lastS.view_h / lastS.page_h * 100));
+  g.hidden = true; if (false) { const th = $('gthumb'), vh = Math.max(8, Math.min(100, lastS.view_h / lastS.page_h * 100));
     th.style.height = vh + '%'; th.style.transition = 'none'; th.style.top = lastS.from_pct * (100 - vh) / 100 + '%'; th.offsetHeight;
     th.style.transition = e === lastS ? 'top .9s ease-in-out' : 'none'; th.style.top = lastS.to_pct * (100 - vh) / 100 + '%';
     $('garrow').textContent = e === lastS ? (lastS.direction === 'down' ? '↓' : '↑') : ''; }
-  const m = $('marks'); m.replaceChildren(); if (!u) return;
-  for (const c of E.filter(c => c.type === 'click' && c.position && c.scr === e.scr && c.t_ms <= e.t_ms && c.pic === e.pic)) {
-    const d = el('div', 'mk' + (c === e ? ' now' : ' old')); if (c === e) for (let k = 0; k < 8; k++) { const r = el('i'); r.style.setProperty('--a', k * 45 + 'deg'); d.append(r); } d.style.left = c.position.relative.x * 100 + '%'; d.style.top = c.position.relative.y * 100 + '%';
-    if (c === e) d.append(el('b', null, `${xy(c)} · ${real(c)}`)); m.append(d);
-    if (c.drag_from) { const NS = 'http://www.w3.org/2000/svg', s = document.createElementNS(NS, 'svg'), l = document.createElementNS(NS, 'line'); s.setAttribute('style', 'position:absolute;inset:0;width:100%;height:100%;overflow:visible');
-      [['x1', c.drag_from.relative.x * 100 + '%'], ['y1', c.drag_from.relative.y * 100 + '%'], ['x2', c.position.relative.x * 100 + '%'], ['y2', c.position.relative.y * 100 + '%'], ['stroke', '#38bdf8'], ['stroke-width', 3], ['stroke-dasharray', '6 4']].forEach(([k, v]) => l.setAttribute(k, v)); s.append(l); m.append(s); }
+}
+function drawMarks(e) {
+  const m = $('marks'), live = e && !$('img').hidden ? E.filter(c => c.type === 'click' && c.position && c.scr === e.scr && c.t_ms <= now && now - c.t_ms < KEEP) : [], items = [];
+  for (const c of live) { const fresh = now - c.t_ms < 900;
+    items.push({ k: 'c' + c.id, fresh, x: c.position.relative.x * 100 + '%', y: c.position.relative.y * 100 + '%', make: () => mkDot(c, fresh) });
+    if (c.drag_from) items.push({ k: 'd' + c.id, fresh, make: () => { const w = el('div', 'mkl'), NS = 'http://www.w3.org/2000/svg', s = document.createElementNS(NS, 'svg'), l = document.createElementNS(NS, 'line'); s.setAttribute('style', 'position:absolute;inset:0;width:100%;height:100%;overflow:visible');
+      [['x1', c.drag_from.relative.x * 100 + '%'], ['y1', c.drag_from.relative.y * 100 + '%'], ['x2', c.position.relative.x * 100 + '%'], ['y2', c.position.relative.y * 100 + '%'], ['stroke', '#38bdf8'], ['stroke-width', 3], ['stroke-dasharray', '6 4']].forEach(([k, v]) => l.setAttribute(k, v)); s.append(l); w.append(s); return w; } }); }
+  syncMk(m, items);
+}
+// ---- scroll strip: one tall picture of what was seen, panned to where the page was; mouse trail and clicks on top ----
+const MOUSE = A.filter(e => e.type === 'mouse').flatMap(e => e.pts.map(([d, x, y]) => [e.t_ms + d, x, y, e.viewport?.w || 0]));
+const SCROLLS = A.filter(e => e.type === 'scroll' && e.from_y != null);
+for (const p of pages) if (p.strip) {
+  const smp = [[p.t_ms, p.strip.start_y]];
+  for (const e of A) if (e.t_ms >= p.t_ms && e.t_ms < p.to) {
+    if (e.type === 'scroll' && e.from_y != null) smp.push([e.t_ms, e.from_y], [e.t_ms + (e.duration_ms || 400), e.to_y]);
+    if (e.type === 'frame' && e.sy != null) smp.push([e.t_ms, e.sy]);
   }
+  p.ys = smp.sort((a, b) => a[0] - b[0]);
+}
+const yAt = (p, t) => { const s = p.ys; let a = s[0]; for (const b of s) { if (b[0] > t) return a[0] === b[0] ? b[1] : a[1] + (b[1] - a[1]) * (t - a[0]) / (b[0] - a[0]); a = b; } return a[1]; };
+let stripOf = null;
+$('stripl').hidden = !pages.some(p => p.strip); $('stripopt').onchange = () => { stripOf = null; curIdx = -2; render(); };
+// ---- the browser window: one fixed frame; the page moves behind it ----
+// Aspect of the frame: the first strip's visible area, else the first picture.
+let FR = null; const firstStrip = pages.find(p => p.strip)?.strip; let aspect = firstStrip ? firstStrip.width_css / firstStrip.view_h : null;
+function frameBox() {
+  if (!aspect) return; const st = $('stage').getBoundingClientRect(), top = 46, bottom = 76, side = 90;
+  const w = Math.max(200, Math.min(st.width - side * 2, (st.height - top - bottom) * aspect)), h = w / aspect;
+  FR = { l: (st.width - w) / 2, t: top + Math.max(0, (st.height - top - bottom - h) / 2), w, h };
+  Object.assign($('bwin').style, { left: FR.l + 'px', top: FR.t + 'px', width: w + 'px', height: h + 'px' });
+  Object.assign($('bbar').style, { left: FR.l + 'px', top: FR.t - 34 + 'px', width: w + 'px' });
+  stripOf = null;
+}
+$('img').addEventListener('load', () => { if (!aspect) { aspect = $('img').naturalWidth / $('img').naturalHeight; frameBox(); curIdx = -2; render(); } });
+addEventListener('resize', () => { frameBox(); curIdx = -2; render(); });
+let lastUrl = null, pin = null; // pin: the frame chosen in the editor, shown exactly until play
+// Where the page was scrolled at time t on screen p (strip timeline, else the last known scroll).
+const syAt = (p, t, pic) => p.ys ? yAt(p, t) : (pic?.sy ?? SCROLLS.filter(s => s.t_ms <= t && s.t_ms >= p.t_ms).pop()?.to_y ?? 0);
+function drawTrail(p, k, sy, pic) {
+  const cv = $('trail'), W = Math.round(FR.w), H = Math.round(FR.h); if (cv.width !== W) cv.width = W; if (cv.height !== H) cv.height = H; cv.hidden = false;
+  const x = cv.getContext('2d'); x.clearRect(0, 0, W, H); if (!p) return;
+  const all = MOUSE.filter(m => m[0] <= now && m[0] >= p.t_ms && m[0] < p.to); if (!all.length) return;
+  const kk = m => m[3] ? FR.w / m[3] : k, P = m => [m[1] * kk(m), (m[2] - sy) * kk(m)];
+  x.lineCap = x.lineJoin = 'round';
+  x.lineWidth = 1.5; x.strokeStyle = 'rgba(56,189,248,.22)'; x.beginPath(); all.forEach((m, i) => { const [a, b] = P(m); i ? x.lineTo(a, b) : x.moveTo(a, b); }); x.stroke();
+  const TR = 2500; x.lineWidth = 3;
+  for (let i = 1; i < all.length; i++) { const b = all[i]; if (now - b[0] > TR) continue; const a = all[i - 1], [ax, ay] = P(a), [bx, by] = P(b);
+    x.strokeStyle = `rgba(56,189,248,${(1 - (now - b[0]) / TR) * .95})`; x.beginPath(); x.moveTo(ax, ay); x.lineTo(bx, by); x.stroke(); }
+  const nx = MOUSE.find(m => m[0] > now && m[0] < p.to), c0 = all.at(-1), f = nx && nx[0] - c0[0] < 400 ? (now - c0[0]) / (nx[0] - c0[0]) : 0;
+  const c = f ? [now, c0[1] + (nx[1] - c0[1]) * f, c0[2] + (nx[2] - c0[2]) * f, c0[3]] : c0, [cx, cy] = P(c); x.fillStyle = '#38bdf8'; x.strokeStyle = '#fff'; x.lineWidth = 2; x.beginPath(); x.arc(cx, cy, 6, 0, 7); x.fill(); x.stroke();
+}
+function drawStrip(e) {
+  if (!FR) frameBox(); if (!FR) return;
+  const p = e?.scr, own = e && ((e.type === 'frame' && !e.in_strip && e.t_ms > (p?.ys?.at(-1)?.[0] ?? 0)) || (e.type === 'print' && !genShot(e.print)));
+  const u = p ? (p.url || p.title || '') : ''; if (u !== lastUrl) { lastUrl = u; const b = $('url'); b.textContent = u || 'about:blank'; b.classList.remove('chg'); b.offsetWidth; b.classList.add('chg'); }
+  let on = !!(p?.strip && !own && !pin && $('stripopt').checked);
+  if (on) { const S0 = p.strip, y0 = yAt(p, now), cov = Math.max(0, Math.min(y0 + S0.view_h, S0.top + S0.height_css) - Math.max(y0, S0.top)) / S0.view_h; if (cov < .6) on = false; }
+  $('sv').hidden = !on; $('wrap').hidden = on; $('mini').hidden = !on; $('bwin').classList.toggle('strip', on); $('gauge').hidden = true;
+  $('sclicks').hidden = $('smarks').hidden = !on;
+  if (!on) { stripOf = null; const k0 = aspect && p ? FR.w / (MOUSE.find(m => m[3])?.[3] || FR.w) : 1; drawTrail(p, k0, syAt(p, now, e?.type === 'frame' ? e : null), e); return; }
+  const S = p.strip, k = FR.w / S.width_css;
+  if (stripOf !== p) { stripOf = p; const im = $('simg'); im.src = url(S.file); im.style.animation = 'none'; im.offsetHeight; im.style.animation = 'fadein .45s ease-out';
+    // side markers: where each scroll started, on the page edge and on the small map
+    const mk = $('smarks'), mm = $('mmarks'); mk.replaceChildren(); mm.replaceChildren();
+    for (const s of SCROLLS.filter(s => s.t_ms >= p.t_ms && s.t_ms < p.to)) { const y = s.from_y + S.view_h / 2 - S.top, d = s.direction === 'down';
+      const a = el('i', 'sarr ' + (d ? 'dn' : 'up'), d ? '↓' : '↑'); a.dataset.y = y; a.title = `Scrolled ${s.direction} ${Math.abs(s.delta_px)}px at ${real(s)}`; mk.append(a);
+      const b = el('i', 'sarr ' + (d ? 'dn' : 'up'), d ? '↓' : '↑'); b.style.top = y / S.height_css * 100 + '%'; mm.append(b); }
+    $('mimg').src = url(S.file);
+    // is there page above or below that was never on screen in this session?
+    const ph = Math.max(0, ...SCROLLS.filter(s => s.t_ms >= p.t_ms && s.t_ms < p.to).map(s => s.page_h || 0));
+    $('nsup').hidden = !(S.top > 0); $('nsdown').hidden = !(ph && S.top + S.height_css < ph - 4); }
+  const sy = yAt(p, now), off = (sy - S.top) * k;
+  // the page slides behind the fixed window; what is outside the window is dimmed (seen at some point, just not now)
+  Object.assign($('simg').style, { left: FR.l + 'px', top: FR.t - off + 'px', width: FR.w + 'px' });
+  const sTop = FR.t - off, sBot = sTop + S.height_css * k;
+  Object.assign($('nsup').style, { left: FR.l + 'px', width: FR.w + 'px', top: Math.max(0, sTop - 60) + 'px' });
+  Object.assign($('nsdown').style, { left: FR.l + 'px', width: FR.w + 'px', top: sBot + 8 + 'px' });
+  for (const a of $('smarks').children) a.style.top = (+a.dataset.y * k - off) + 'px';
+  $('mwin').style.top = (sy - S.top) / S.height_css * 100 + '%'; $('mwin').style.height = S.view_h / S.height_css * 100 + '%';
+  drawTrail(p, k, sy);
+  // clicks: ripple when they happen, a faint dot after; they move with the page
+  syncMk($('sclicks'), E.filter(c => c.type === 'click' && c.position && c.scr === p && c.t_ms <= now && now - c.t_ms < KEEP).map(c => { const fresh = now - c.t_ms < 900;
+    return { k: 'c' + c.id, fresh, x: c.position.page_px.x * k + 'px', y: (c.position.page_px.y - sy) * k + 'px', make: () => mkDot(c, fresh) }; }));
 }
 const seek = t => { now = Math.max(R.from, Math.min(R.to, t)); skipping = null; $('idle').hidden = true; render(); };
 const step = d => { const ev = inR(), i = ev.findLastIndex(e => e.t_ms <= now + 1), j = Math.max(0, Math.min(ev.length - 1, i + d)); if (ev[j]) seek(ev[j].t_ms); };
-$('pp').onclick = () => playing ? pause() : play(); $('prev').onclick = () => step(-1); $('next').onclick = () => step(1); $('close').onclick = close;
+$('pp').onclick = () => playing ? pause() : play();
+// Click in the middle of the screen: pause (and select that frame), click again: play.
+$('stage').addEventListener('click', e => { if (e.target.closest('button,a,input,select,label,#mini')) return; playing ? pause() : play(); });
+$('editf').onclick = () => { const f = curFrame(); if (f) parent.postMessage({ markcast: 'edit', id: f.id }, '*'); }; $('prev').onclick = () => step(-1); $('next').onclick = () => step(1); $('close').onclick = close;
 $('bar').onclick = e => { const r = $('bar').getBoundingClientRect(); seek(R.from + (e.clientX - r.left) / r.width * (R.to - R.from)); };
 addEventListener('keydown', e => { if ($('player').hidden) return; if (e.key === ' ') { e.preventDefault(); $('pp').click(); } else if (e.key === 'ArrowRight') step(1); else if (e.key === 'ArrowLeft') step(-1); else if (e.key === 'Escape') close(); });
+// The editor asks the open player to go somewhere: a frame (paused), one screen, or everything.
+addEventListener('message', e => { if (e.source !== parent || e.data?.markcast !== 'seek') return; const g = e.data.range || {};
+  const at = g.at && A.find(x => x.id === g.at), p = g.page && pages.find(x => x.id === g.page);
+  if (at) { openPlayer(0, end, at.t_ms); pin = at.type === 'frame' && at.screenshot ? at : null; curIdx = -2; render(); pause(); } else if (p) openPlayer(p.t_ms, p.to); else openPlayer(0, end); });
 // Started from the editor's flow: one screen ({ page }) or everything ({}).
 const RG = window.__range;
-if (RG) { const p = RG.page && pages.find(x => x.id === RG.page); p ? openPlayer(p.t_ms, p.to) : openPlayer(0, end); }
+if (RG) { const p = RG.page && pages.find(x => x.id === RG.page), at = RG.at && A.find(x => x.id === RG.at);
+  if (at) { openPlayer(0, end, at.t_ms); pin = at.type === 'frame' && at.screenshot ? at : null; curIdx = -2; render(); pause(); } else p ? openPlayer(p.t_ms, p.to) : openPlayer(0, end); }
 })();
