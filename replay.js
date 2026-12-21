@@ -1,4 +1,4 @@
-// Markcast session viewer: the flow of screens, and a player that plays them like a video.
+// ShotNotes session viewer: the flow of screens, and a player that plays them like a video.
 (async () => {
 // Infinite-canvas camera: Ctrl+wheel or pinch zooms around the cursor, wheel or dragging the background pans.
 // Only the camera moves (one transform on the inner layer); cards keep their places.
@@ -31,10 +31,17 @@ let D = window.MARKCAST, BASE = '', FILES = null;
 if (!D && location.hash === '#embed') { const m = await new Promise(ok => addEventListener('message', e => { if (e.source === parent && e.data?.markcast) ok(e.data); })); D = m.doc; FILES = m.files; window.__range = m.range || null; }
 if (!D) {
   const [rawSrc, hq] = location.hash.slice(1).split('&h='), src = decodeURIComponent(rawSrc); window.__expect = hq || null;
-  if (!/^https:\/\//.test(src)) { document.body.innerHTML = '<div id="msg">Open this page from a Markcast share link.</div>'; return; }
+  if (!/^https:\/\//.test(src)) { document.body.innerHTML = '<div id="msg">Open this page from a ShotNotes share link.</div>'; return; }
   BASE = src.replace(/\/?$/, '/');
-  try { D = await (await fetch(BASE + 'session.json')).json(); } catch { document.body.innerHTML = '<div id="msg">Could not load this session. The link may be wrong or expired.</div>'; return; }
+  // Shared sessions are deleted 24 hours after upload: a missing session.json almost always means the link expired.
+  const EXPIRED = '<div id="msg"><b>This link has expired.</b><br>ShotNotes links work for 24 hours, then the pictures are deleted. Ask the sender for a new link.</div>';
+  let r; try { r = await fetch(BASE + 'session.json'); } catch { document.body.innerHTML = '<div id="msg">Could not reach the server. Check your connection and try again.</div>'; return; }
+  if (r.status === 400 || r.status === 404) { document.body.innerHTML = EXPIRED; return; }
+  try { D = await r.json(); } catch { document.body.innerHTML = '<div id="msg">Could not load this session. The link may be wrong.</div>'; return; }
+  if (D.expires_at && Date.parse(D.expires_at) < Date.now()) { document.body.innerHTML = EXPIRED; return; }
 }
+// How long a shared link still works (the server deletes it 24 hours after upload).
+if (BASE && D.expires_at) { const h = Math.max(1, Math.ceil((Date.parse(D.expires_at) - Date.now()) / 3600e3)), x = $('ttl'); x.textContent = `Link works for ${h} more hour${h > 1 ? 's' : ''}`; x.title = 'Expires ' + new Date(D.expires_at).toLocaleString(); x.hidden = false; }
 // ---- copy link and download, for people who opened a shared link ----
 const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
 const crc32 = b => { let c = 0xffffffff; for (let i = 0; i < b.length; i++) c = CRC[(c ^ b[i]) & 255] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
@@ -73,12 +80,12 @@ if (BASE) (async () => {
 })();
 // Where this session was continued from (newest first), with a link to it.
 const prev = (D.continued_from || []).slice(-1)[0]; if (prev) { $('from').hidden = false; $('from').textContent = 'Continued from "' + (prev.project || 'session') + '"'; if (/^https:\/\//.test(prev.link)) $('from').href = prev.link; }
-// Edit and continue: only with the Markcast extension installed (it marks the page). The extension makes a copy; this link never changes.
+// Edit and continue: only with the ShotNotes extension installed (it marks the page). The extension makes a copy; this link never changes.
 if (BASE && document.documentElement.dataset.markcastExt && D.raw) {
   $('edit').hidden = false;
-  $('edit').onclick = () => { $('edit').disabled = true; $('edit').textContent = 'Opening in Markcast...'; postMessage({ markcastImport: 1, base: BASE }, location.origin); };
+  $('edit').onclick = () => { $('edit').disabled = true; $('edit').textContent = 'Opening in ShotNotes...'; postMessage({ markcastImport: 1, base: BASE }, location.origin); };
   addEventListener('message', e => { if (e.source !== window || !e.data?.markcastImported) return; const b = $('edit'); b.disabled = false;
-    b.textContent = e.data.ok ? 'Opened in Markcast' : e.data.busy ? 'Stop your recording first' : 'Could not open: ' + (e.data.error || 'error'); setTimeout(() => b.textContent = 'Edit and continue', 6000); });
+    b.textContent = e.data.ok ? 'Opened in ShotNotes' : e.data.busy ? 'Stop your recording first' : 'Could not open: ' + (e.data.error || 'error'); setTimeout(() => b.textContent = 'Edit and continue', 6000); });
 }
 // A clean copy of the session, taken before the page adds its own fields to the events.
 const RAW = JSON.stringify(D);
@@ -94,7 +101,7 @@ if (BASE) {
       const here = location.href.split('#')[0].split('?')[0], [html, code] = await Promise.all([fetch(here).then(r => r.text()), fetch(new URL('replay.js', here)).then(r => r.text())]);
       const page = html.replace('<script src="replay.js"></script>', () => '<script>window.MARKCAST=' + RAW.replace(/</g, '\\u003c') + ';<\/script>\n<script>' + code.replace(/<\/script/gi, '<\\/script') + '<\/script>');
       files.push({ name: 'session.json', data: JSON.stringify(JSON.parse(RAW), null, 2) }, { name: 'replay.html', data: page });
-      const a = document.createElement('a'); a.href = URL.createObjectURL(makeZip(files)); a.download = 'session-' + (D.project || 'markcast').replace(/[^\p{L}\d_-]+/gu, '-') + '.zip'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+      const a = document.createElement('a'); a.href = URL.createObjectURL(makeZip(files)); a.download = 'session-' + (D.project || 'shotnotes').replace(/[^\p{L}\d_-]+/gu, '-') + '.zip'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
       b.textContent = 'Download .zip';
     } catch (e) { console.error(e); b.textContent = 'Download failed, try again'; }
     b.disabled = false;
@@ -122,7 +129,7 @@ for (const e of E) {
 }
 pages.forEach((p, i) => { p.n = i + 1; p.to = pages[i + 1]?.t_ms ?? end; p.items = E.filter(e => e.scr === p && e !== p); if (!p.pic) p.pic = p.screenshot || p.items.find(e => e.pic)?.pic || null; });
 const opener = new Map(pages.filter(p => p.opened_by_step != null).map(p => [p.opened_by_step, p]));
-$('h').textContent = `${D.project || 'Session'} · ${pages.length} screen${pages.length > 1 ? 's' : ''} · ${fmt(end)}`; document.title = (D.project || 'Session') + ' · Markcast';
+$('h').textContent = `${D.project || 'Session'} · ${pages.length} screen${pages.length > 1 ? 's' : ''} · ${fmt(end)}`; document.title = (D.project || 'Session') + ' · ShotNotes';
 // ---- flow: one card per screen ----
 const el = (t, c, x) => { const n = document.createElement(t); if (c) n.className = c; if (x != null) n.textContent = x; return n; };
 const cards = pages.map(p => {
@@ -180,7 +187,12 @@ function view(v) {
   const s = v === 'simple'; $('simple').hidden = !s; $('flow').hidden = s; $('playall').hidden = s;
   $('vsimple').setAttribute('aria-pressed', s); $('vflow').setAttribute('aria-pressed', !s); if (s) drawSimple(); else requestAnimationFrame(links);
 }
-if (PR.length && !EMBED_PAGE) { $('views').hidden = false; $('vsimple').onclick = () => view('simple'); $('vflow').onclick = () => view('flow'); view(location.search.includes('view=flow') ? 'flow' : 'simple'); }
+// A simple export carries only the marked photos: no Flow and no Play all, just the photos.
+const SIMPLE_ONLY = D.mode === 'simple';
+if (PR.length && !EMBED_PAGE) {
+  if (!SIMPLE_ONLY) { $('views').hidden = false; $('vsimple').onclick = () => view('simple'); $('vflow').onclick = () => view('flow'); }
+  view(!SIMPLE_ONLY && location.search.includes('view=flow') ? 'flow' : 'simple');
+}
 
 $('playall').onclick = () => openPlayer(0, end);
 // ---- player: plays the screens like a video; long waits are skipped and named ----
